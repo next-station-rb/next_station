@@ -61,3 +61,31 @@ NextStation/RedefinedOperationMacro:
     - validate_with
     - result_at
     - result_schema
+
+NextStation/PublishLog:
+  Description: 'Use publish_log in the steps of an operation instead of puts or a logger.'
+  Enabled: true
+  VersionAdded: '1.0'
+  SafeAutoCorrect: false
+  BaseClasses:
+    - NextStation::Operation
+    - ApplicationOperation
+  # Kernel methods that write to standard output or error.
+  OutputMethods:
+    - puts
+    - print
+    - p
+    - pp
+    - printf
+    - putc
+    - warn
+  # Streams whose writing methods (puts, print, write, printf, putc, <<) are flagged.
+  OutputStreams:
+    - $stdout
+    - $stderr
+    - STDOUT
+    - STDERR
+  # Receivers whose level methods (debug, info, warn, error, fatal) are flagged.
+  Loggers:
+    - Rails.logger
+    - logger

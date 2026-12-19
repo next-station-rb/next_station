@@ -832,7 +832,7 @@ Use `to_unsafe_h` only with operations that validate with a contract, and read `
 
 ## RuboCop
 
-The gem ships two optional cops for operations. RuboCop is not a dependency of the gem, and
+The gem ships three optional cops for operations. RuboCop is not a dependency of the gem, and
 `require 'next_station'` never loads them. Enable them in `.rubocop.yml` (RuboCop 1.72 or newer):
 
 ```yaml
@@ -858,7 +858,18 @@ macros, moving the comment lines right above each one with it.
 `NextStation/RedefinedOperationMacro` flags a second `process`, `validate_with`, `result_at` or `result_schema`,
 which would replace the first one, and class level `step` or `branch` next to a `process` block.
 
-Both cops check direct subclasses of `NextStation::Operation` and `ApplicationOperation`. Add your own base
+`NextStation/PublishLog` flags `puts`, `p`, `pp`, `print`, `warn`, writes to `$stdout` or `$stderr`, and
+`Rails.logger` or `logger` calls (`info`, `warn`, ...) in the instance methods of an operation: `publish_log` tags
+the line with the operation, the step and the call id, and follows `logging_enabled` and `logging_level`.
+`rubocop -A` rewrites a logger call with one message when the method receives the state first:
+
+```ruby
+Rails.logger.info("User #{state[:user].id} persisted")
+# becomes
+publish_log(state, :info, "User #{state[:user].id} persisted")
+```
+
+The cops check direct subclasses of `NextStation::Operation` and `ApplicationOperation`. Add your own base
 classes, or change the order:
 
 ```yaml
@@ -882,9 +893,19 @@ NextStation/RedefinedOperationMacro:
     - NextStation::Operation
     - ApplicationOperation
     - Billing::BaseOperation
+
+NextStation/PublishLog:
+  BaseClasses:
+    - NextStation::Operation
+    - ApplicationOperation
+    - Billing::BaseOperation
+  Loggers:          # receivers whose level methods are flagged
+    - Rails.logger
+    - logger
+    - AppLogger
 ```
 
-The groups and their macros are in [config/rubocop.yml](config/rubocop.yml).
+The groups, macros and flagged calls are in [config/rubocop.yml](config/rubocop.yml).
 
 ## License
 

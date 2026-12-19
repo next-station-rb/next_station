@@ -61,8 +61,8 @@ In such cases:
 
 ### NextStation cops
 
-The gem ships optional cops for the apps that use it (`NextStation/OperationLayout` and
-`NextStation/RedefinedOperationMacro`). An app enables them in its `.rubocop.yml`:
+The gem ships optional cops for the apps that use it (`NextStation/OperationLayout`,
+`NextStation/RedefinedOperationMacro` and `NextStation/PublishLog`). An app enables them in its `.rubocop.yml`:
 
 ```yaml
 plugins:
@@ -87,6 +87,14 @@ NextStation/RedefinedOperationMacro:
   BaseClasses:
     - NextStation::Operation
     - ApplicationOperation
+
+NextStation/PublishLog:
+  BaseClasses:
+    - NextStation::Operation
+    - ApplicationOperation
+  Loggers:          # receivers whose level methods (debug, info, warn, error, fatal) are flagged
+    - Rails.logger
+    - logger
 ```
 
 - The cops live in `lib/rubocop/` and their defaults in `config/rubocop.yml`. `require 'next_station'` must never
@@ -94,7 +102,7 @@ NextStation/RedefinedOperationMacro:
 - When you add or rename a class level macro of `NextStation::Operation`, add it to a group in
   `config/rubocop.yml`, and to `Macros` of `NextStation/RedefinedOperationMacro` if a second call replaces the
   first. Keep the RuboCop section of the README in sync.
-- Operation examples in the README and the guides must follow the expected order.
+- Operation examples in the README and the guides must follow the expected order, and log with `publish_log`.
 
 ## 4. Thread Safety
 
