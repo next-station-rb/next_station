@@ -53,7 +53,8 @@ module NextStation
           payload = event_data.merge(extra_data)
 
           # We pass the whole hash. The Formatter will pick what it needs.
-          NextStation.config.logger.send(log_level, payload)
+          logger = NextStation.config.logger
+          logger.public_send(log_level, Logging.render(log_level, payload, logger))
         end
 
         private

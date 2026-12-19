@@ -15,6 +15,7 @@ NextStation is a lightweight, flexible framework for building service objects (O
 - [Nested Operations (Operation Composition)](#nested-operations-operation-composition)
 - [Plugin System](#plugin-system)
 - [Advanced Usage](#advanced-usage)
+- [Rails](#rails)
 - [License](#license)
 
 ## Installation
@@ -557,15 +558,17 @@ NextStation features an environment-aware logging configuration that works out o
 
 ### Configuration
 
-You can customize the logger, logging level, and other options:
+NextStation renders its own lines (`log_formatter`) and hands them, as Strings, to a logger you choose (`logger`).
+The logger keeps its own formatter, so any logger works, `Rails.logger` included, and the params, the state and the
+result are never written to it.
 
 ```ruby
 NextStation.configure do |config|
-  # Use a different logger (e.g., Rails.logger)
-  config.logger = Rails.logger
-  
-  # Manually override the formatter if needed
-  # config.logger.formatter = NextStation::Logging::Formatter::Json.new
+  # Where the lines go. The default writes bare lines to STDOUT. With Rails, the Railtie uses Rails.logger.
+  config.logger = NextStation::Logging.build_logger($stderr) # bare lines, one JSON object each in production
+
+  # How the lines look. Nil (the default) picks Console in development and Json anywhere else.
+  # config.log_formatter = NextStation::Logging::Formatter::Json.new
 
   # Set logging level (:debug, :info, :warn, :error, :fatal, :unknown).
   # :info (default): logs everything except debug level.
@@ -578,6 +581,9 @@ NextStation.configure do |config|
   # config.monitor = MyCustomMonitor.new
 end
 ```
+
+A logger whose formatter is a NextStation formatter (the 0.x way: `logger.formatter = Formatter::Json.new`) still
+works: it receives the entry as a Hash and formats it once.
 
 ### Lifecycle Events
 
@@ -902,6 +908,36 @@ NextStation.configure do |config|
   config.environment.production_names << 'staging'
 end
 ```
+
+## Rails
+
+NextStation does not depend on Rails. When Rails is loaded before the gem (the usual case with `Bundler.require`), a
+Railtie is loaded too. It:
+
+- logs through `Rails.logger`, keeping its formatter and its tags (`[request_id]` and so on);
+- takes the environment from `Rails.env`;
+- re-publishes every event through `ActiveSupport::Notifications` as `operation_start.next_station`,
+  `operation_stop.next_station`, `operation_error.next_station`, `step_stop.next_station`, and so on, with
+  `config.filter_parameters` applied to the `:params` of the payload, so APMs and error trackers see operations.
+
+Both behaviors can be turned off in `config/application.rb` (or an environment file; `config/initializers` is too late
+for these two options):
+
+```ruby
+config.next_station.rails_logger = false                 # keep NextStation's own logger
+config.next_station.active_support_notifications = false # do not re-publish events
+```
+
+Anything set with `NextStation.configure` in `config/initializers` runs after the Railtie and wins.
+
+Outside Rails, the bridge can be used on its own if ActiveSupport is installed:
+
+```ruby
+require 'next_station/active_support_notifications'
+NextStation::ActiveSupportNotifications.subscribe(filter: [:password])
+```
+
+The payload carries the `state` and the `result` as they are: only `:params` is filtered.
 
 ## License
 

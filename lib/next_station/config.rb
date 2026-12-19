@@ -34,8 +34,17 @@ module NextStation
     monitor
   )
 
-  # Define the default logger (STDOUT)
-  setting :logger, default: Logger.new($stdout)
+  # The logger NextStation writes to. The default writes bare lines to STDOUT; with Rails, the Railtie sets
+  # `Rails.logger` unless you choose another one.
+  setting :logger, default: (
+    logger = Logger.new($stdout)
+    logger.formatter = proc { |_severity, _time, _progname, message| "#{message}\n" }
+    logger
+  )
+
+  # How NextStation renders its lines (anything with `call(severity, time, progname, entry)`). Nil picks
+  # `Formatter::Console` in development and `Formatter::Json` anywhere else.
+  setting :log_formatter, default: nil
 
   # Enable/disable default logging subscribers
   setting :logging_enabled, default: true

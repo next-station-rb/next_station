@@ -37,3 +37,5 @@ require_relative 'next_station/plugins'
 require_relative 'next_station/state'
 require_relative 'next_station/result'
 require_relative 'next_station/operation'
+
+require_relative 'next_station/railtie' if defined?(::Rails::Railtie)

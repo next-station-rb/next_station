@@ -251,7 +251,7 @@ RSpec.describe 'Unexpected exceptions and rescue_from' do
       allow(NextStation.config.environment).to receive(:development?).and_return(false)
       monitor = Dry::Monitor::Notifications.new(:logging_probe)
       %w[operation.start operation.stop step.start step.stop step.retry log.custom].each { |name| monitor.register_event(name) }
-      NextStation.config.logger = Logger.new(output)
+      NextStation.config.logger = NextStation::Logging.build_logger(output)
       NextStation.config.monitor = monitor
       NextStation::Logging.setup!(monitor)
     end
