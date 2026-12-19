@@ -61,39 +61,43 @@ module NextStation
     # @raise [StandardError] Whatever a step raises that was not declared with `rescue_from`.
     def call(params = {}, context = {})
       frame = Lifecycle.enter_call
-      params = Lifecycle.input_params(params)
-      NextStation.config.monitor.publish('operation.start',
-                                         operation: self.class.name, params: params, context: context, **frame)
-      start_time = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-      Lifecycle.enforce_validation_step!(self.class)
+      # The span (with `config.tracing`) covers the whole call, so every line it logs carries its ids.
+      Tracing.in_operation(self.class, frame) do |span|
+        params = Lifecycle.input_params(params)
+        NextStation.config.monitor.publish('operation.start',
+                                           operation: self.class.name, params: params, context: context, **frame)
+        start_time = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+        Lifecycle.enforce_validation_step!(self.class)
 
-      state = State.new(params, context, self.class.loaded_plugins)
-      Lifecycle.notify_plugins(self, :on_operation_start, state)
+        state = State.new(params, context, self.class.loaded_plugins)
+        Lifecycle.notify_plugins(self, :on_operation_start, state)
 
-      rescued = nil
-      # Only the steps, and the result built from them, run inside the `begin`: a failing plugin hook or
-      # monitor is never mistaken for a step error. The outer rescue reports whatever escapes, including a
-      # failure that could not be built (for instance a message template naming a missing key).
-      result = begin
-        built = begin
-          state = execute_nodes(self.class.steps, state)
-          Lifecycle.success_result(self.class, state)
-        rescue Halt => e
-          Lifecycle.failure_from_halt(self.class, e, state.locale)
+        rescued = nil
+        # Only the steps, and the result built from them, run inside the `begin`: a failing plugin hook or
+        # monitor is never mistaken for a step error. The outer rescue reports whatever escapes, including a
+        # failure that could not be built (for instance a message template naming a missing key).
+        result = begin
+          built = begin
+            state = execute_nodes(self.class.steps, state)
+            Lifecycle.success_result(self.class, state)
+          rescue Halt => e
+            Lifecycle.failure_from_halt(self.class, e, state.locale)
+          rescue StandardError => e
+            error_type = self.class.error_type_for_exception(e)
+            raise unless error_type
+
+            rescued = e
+            Lifecycle.failure_from_exception(self.class, error_type, state)
+          end
+          Transactions.after_commit(self, state) if built.success?
+          built
         rescue StandardError => e
-          error_type = self.class.error_type_for_exception(e)
-          raise unless error_type
-
-          rescued = e
-          Lifecycle.failure_from_exception(self.class, error_type, state)
+          Lifecycle.raise_unexpected(self, e, state, start_time)
         end
-        Transactions.after_commit(self, state) if built.success?
-        built
-      rescue StandardError => e
-        Lifecycle.raise_unexpected(self, e, state, start_time)
-      end
 
-      Lifecycle.finish(self, result, state, start_time, rescued: rescued)
+        Tracing.record_result(span, result, rescued)
+        Lifecycle.finish(self, result, state, start_time, rescued: rescued)
+      end
     ensure
       Lifecycle.leave_call(frame)
     end
@@ -258,68 +262,73 @@ module NextStation
         attempts += 1
         state.set_step_attempt(attempts)
 
-        monitor.publish('step.start', operation: self.class.name, step: node.name, state: state, attempt: attempts)
-        start_time = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+        # One span per attempt. `return` ends the step; `next` ends the block, and the attempt with it, to retry.
+        Tracing.in_step(self.class, node.name, attempts) do |span|
+          monitor.publish('step.start', operation: self.class.name, step: node.name, state: state, attempt: attempts)
+          start_time = Process.clock_gettime(Process::CLOCK_MONOTONIC)
 
-        begin
-          result = wrap_in_hooks(node, state) do |current_state|
-            send(node.name, current_state)
-          end
+          begin
+            result = wrap_in_hooks(node, state) do |current_state|
+              send(node.name, current_state)
+            end
 
-          unless result.is_a?(NextStation::State)
-            class_name = self.class.name || 'AnonymousOperation'
-            raise NextStation::StepReturnValueError,
-                  "Step '#{node.name}' in #{class_name} must return a NextStation::State object, but it returned #{result.class} (#{result.inspect})."
-          end
+            unless result.is_a?(NextStation::State)
+              class_name = self.class.name || 'AnonymousOperation'
+              raise NextStation::StepReturnValueError,
+                    "Step '#{node.name}' in #{class_name} must return a NextStation::State object, but it returned #{result.class} (#{result.inspect})."
+            end
 
-          if retry_if && attempts < max_attempts && retry_if.call(result, nil)
-            monitor.publish('step.retry',
+            if retry_if && attempts < max_attempts && retry_if.call(result, nil)
+              monitor.publish('step.retry',
+                              operation: self.class.name,
+                              step: node.name,
+                              state: result,
+                              attempt: attempts,
+                              duration: duration(start_time))
+              Tracing.record_retry(span, nil)
+              next
+            end
+
+            self.class.loaded_plugins.each do |mod|
+              mod.on_step_success(self, node, result) if mod.respond_to?(:on_step_success)
+            end
+
+            monitor.publish('step.stop',
                             operation: self.class.name,
                             step: node.name,
                             state: result,
                             attempt: attempts,
                             duration: duration(start_time))
-            sleep(delay) if delay.positive?
-            next
-          end
+            return result
+          rescue StandardError, Halt => e # a Failure (`error!`, a nested operation) can be retried too
+            if retry_if && attempts < max_attempts && retry_if.call(state, e)
+              monitor.publish('step.retry',
+                              operation: self.class.name,
+                              step: node.name,
+                              state: state,
+                              attempt: attempts,
+                              error: e,
+                              duration: duration(start_time))
+              Tracing.record_retry(span, e)
+              next
+            end
 
-          self.class.loaded_plugins.each do |mod|
-            mod.on_step_success(self, node, result) if mod.respond_to?(:on_step_success)
-          end
+            self.class.loaded_plugins.each do |mod|
+              mod.on_step_failure(self, node, state, e) if mod.respond_to?(:on_step_failure)
+            end
 
-          monitor.publish('step.stop',
-                          operation: self.class.name,
-                          step: node.name,
-                          state: result,
-                          attempt: attempts,
-                          duration: duration(start_time))
-          return result
-        rescue StandardError, Halt => e # a Failure (`error!`, a nested operation) can be retried too
-          if retry_if && attempts < max_attempts && retry_if.call(state, e)
-            monitor.publish('step.retry',
+            monitor.publish('step.stop',
                             operation: self.class.name,
                             step: node.name,
                             state: state,
                             attempt: attempts,
                             error: e,
                             duration: duration(start_time))
-            sleep(delay) if delay.positive?
-            next
+            raise e
           end
-
-          self.class.loaded_plugins.each do |mod|
-            mod.on_step_failure(self, node, state, e) if mod.respond_to?(:on_step_failure)
-          end
-
-          monitor.publish('step.stop',
-                          operation: self.class.name,
-                          step: node.name,
-                          state: state,
-                          attempt: attempts,
-                          error: e,
-                          duration: duration(start_time))
-          raise e
         end
+        # Only a retry gets here: the attempt's span has ended, so the delay is not counted in it.
+        sleep(delay) if delay.positive?
       end
     end
 

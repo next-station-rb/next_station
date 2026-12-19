@@ -608,7 +608,8 @@ In development the lines are colored text:
 [I][2026-03-01 20:32:54][CreateUser/persist] -- User persisted successfully {:user_id=>1}
 ```
 
-Anywhere else they are JSON, with `trace_id` and `span_id` when the OpenTelemetry SDK is loaded:
+Anywhere else they are JSON, with the `trace_id` and `span_id` of the current span when OpenTelemetry is loaded
+(see [OpenTelemetry](#opentelemetry)):
 
 ```json
 {"level":"INFO","time":"2026-03-01T20:32:54.123456","pid":92323,"origin":{"operation":"CreateUser","event":"log.custom","step_name":"persist"},"message":"User persisted successfully","payload":{"user_id":1}}
@@ -620,7 +621,7 @@ or the level.
 
 ### Lifecycle events
 
-Every operation publishes events through `dry-monitor`, for metrics and tracing:
+Every operation publishes events through `dry-monitor`, for metrics or your own instrumentation:
 
 ```ruby
 NextStation.config.monitor.subscribe("operation.stop") do |event|
@@ -641,6 +642,47 @@ end
 The `operation.*` and `log.custom` events also carry `call_id`, `parent_call_id` (nil at the top), `root_call_id`
 and `depth` (0 at the top), to link a nested call to the one that made it. JSON log lines include `call_id` and
 `parent_call_id` in `origin`.
+
+### OpenTelemetry
+
+NextStation never requires OpenTelemetry, and the order in which the gems load does not matter: it looks for the
+`opentelemetry-api` gem when it logs or traces.
+
+- **Log correlation**, always on: JSON lines carry the `trace_id` and `span_id` of the current span (a request, a
+  job), and console lines a short `trace=... span=...`. Outside a span there are none; `call_id` and
+  `root_call_id` still link the lines of a call.
+- **Spans**, with `config.tracing = true`: a span per operation (named after the class) and a span per attempt
+  of each step (`CreateUser/persist`). A nested operation's span is a child of the step that called it, so the
+  trace shows which step was slow. Log lines then carry the span of their step.
+
+```text
+request                              (the app's span)
+└─ SyncUser
+   └─ SyncUser/fetch_remote_data
+      └─ FetchRemoteProfile
+         └─ FetchRemoteProfile/fetch
+```
+
+| Span attribute | On |
+|---|---|
+| `next_station.operation` | operation and step spans |
+| `next_station.call_id`, `next_station.depth` | operation spans |
+| `next_station.step`, `next_station.step.attempt` | step spans |
+| `next_station.error.type` | spans that ended in a `Failure` |
+
+A `Failure` sets the status to error, with the error type as description, and records no exception. An
+unexpected exception is recorded (`record_exception`) on every span it crosses, as is the exception a
+`rescue_from` turned into a `Failure`. A retried attempt ends with a `next_station.retry` event and its exception,
+and without an error status; the retry delay falls between the two attempt spans.
+
+The spans belong to the `next_station` tracer, so the app's SDK setup decides where they go:
+
+```ruby
+require 'opentelemetry/sdk'
+
+OpenTelemetry::SDK.configure { |c| c.service_name = 'billing' }
+NextStation.configure { |config| config.tracing = true }
+```
 
 ## Plugins
 
@@ -725,6 +767,7 @@ NextStation.configure do |config|
   config.default_locale = nil              # nil: :en, or I18n.default_locale with I18n
   config.missing_translation = :fallback   # or :raise
   config.i18n = false                      # turned on by the Railtie
+  config.tracing = false                   # true: OpenTelemetry spans for operations and steps
 end
 ```
 
@@ -759,6 +802,7 @@ config.next_station.rails_logger = false                 # keep NextStation's ow
 config.next_station.active_support_notifications = false # do not re-publish events
 config.next_station.active_record_transactions = false   # set config.transaction_adapter yourself
 config.next_station.i18n = false                         # ignore I18n; pass context[:locale] yourself
+config.next_station.tracing = true                       # OpenTelemetry spans for operations and steps
 ```
 
 Outside Rails, the ActiveSupport bridge works on its own (only `:params` is filtered):

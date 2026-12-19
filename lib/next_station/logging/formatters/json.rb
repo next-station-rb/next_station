@@ -10,12 +10,10 @@ module NextStation
       #
       # This formatter is designed to work with the standard `Logger` class.
       # It structures log messages into a JSON format that includes severity, timestamp,
-      # process ID, and structured data from the operation. It also automatically
-      # includes OpenTelemetry trace and span IDs if the `opentelemetry-sdk` is present.
+      # process ID, and structured data from the operation. It also includes the `trace_id` and
+      # `span_id` of the current OpenTelemetry span, looked up on every line, so it works whichever gem
+      # loads first (see NextStation::Tracing).
       class Json < Logger::Formatter
-        # Avoid repeated defined? calls in a hot path
-        OTEL_AVAILABLE = defined?(::OpenTelemetry::Trace)
-
         # Formats the log entry into a JSON string.
         #
         # @param severity [String] The log severity (e.g., 'INFO', 'WARN').
@@ -39,7 +37,7 @@ module NextStation
 
           add_payload_to_log_entry(log_entry, data) if data[:payload]
 
-          add_otel_context(log_entry) if OTEL_AVAILABLE
+          log_entry.merge!(Tracing.current_ids)
 
           # Compact the hash to remove nil values and ensure a newline
           JSON.generate(log_entry.compact) << "\n"
@@ -66,15 +64,6 @@ module NextStation
           origin[:parent_call_id] = data[:parent_call_id] if data[:parent_call_id]
 
           origin.empty? ? nil : origin
-        end
-
-        # Adds OpenTelemetry trace and span IDs to the log entry if available.
-        def add_otel_context(log_entry)
-          context = ::OpenTelemetry::Trace.current_span.context
-          if context.valid?
-            log_entry[:trace_id] = context.hex_trace_id
-            log_entry[:span_id] = context.hex_span_id
-          end
         end
       end
     end

@@ -5,6 +5,7 @@ require 'dry-monitor'
 require 'logger'
 require_relative 'environment'
 require_relative 'localization'
+require_relative 'tracing'
 require_relative 'logging/formatters/json'
 require_relative 'logging/formatters/console'
 
@@ -81,6 +82,10 @@ module NextStation
 
   # Default logging level (:info, :debug)
   setting :logging_level, default: :info
+
+  # Opens an OpenTelemetry span for every operation and every step (see NextStation::Tracing). It does nothing
+  # while the `opentelemetry-api` gem is not loaded; NextStation never depends on it.
+  setting :tracing, default: false, constructor: ->(value) { value ? true : false }
 end
 
 require_relative 'logging'

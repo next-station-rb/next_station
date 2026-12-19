@@ -30,7 +30,18 @@ module NextStation
           op   = "#{OPERATION_COLOR}#{operation}#{RESET_COLOR}"
           step = step_name.empty? ? "" : "#{STEP_COLOR}#{step_name}#{RESET_COLOR}"
 
-          "[#{sev}][#{datetime.strftime('%Y-%m-%d %H:%M:%S')}][#{op}#{step}] -- #{msg[:message]} #{payload}\n"
+          "[#{sev}][#{datetime.strftime('%Y-%m-%d %H:%M:%S')}][#{op}#{step}] -- #{msg[:message]} #{payload}" \
+            "#{trace_suffix}\n"
+        end
+
+        private
+
+        # The ids of the current OpenTelemetry span, shortened to stay readable; none outside a span.
+        def trace_suffix
+          ids = Tracing.current_ids
+          return '' if ids.empty?
+
+          " #{STEP_COLOR}trace=#{ids[:trace_id][0, 8]} span=#{ids[:span_id][0, 8]}#{RESET_COLOR}"
         end
       end
     end

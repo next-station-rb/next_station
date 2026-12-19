@@ -15,4 +15,6 @@ group :test do
   gem 'activerecord', '>= 7.0', require: false
   gem 'railties', '>= 7.0', require: false
   gem 'sqlite3', require: false, platforms: :mri
+  # Only for the tracing specs. The gem itself never requires OpenTelemetry.
+  gem 'opentelemetry-sdk', require: false
 end
