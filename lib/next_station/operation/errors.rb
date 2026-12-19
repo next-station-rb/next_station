@@ -67,9 +67,22 @@ module NextStation
       # @param lang [Symbol, String]
       # @param msg_keys [Hash]
       # @return [String]
+      # @raise [NextStation::ErrorMessageError] When the template names a key that `msg_keys` lacks.
       def resolve_message(lang, msg_keys)
-        template = @messages[lang.to_sym] || @messages[:en]
-        template % msg_keys
+        locale = @messages.key?(lang.to_sym) ? lang.to_sym : :en
+        missing = nil
+        message = begin
+          @messages[locale] % msg_keys
+        rescue KeyError => e
+          missing = e.key
+        end
+        return message unless missing
+
+        # Raised outside the `rescue KeyError` on purpose: its `cause` is then the exception being handled, if
+        # any (the one a `rescue_from` matched), not the KeyError.
+        raise NextStation::ErrorMessageError,
+              "The #{locale} message of error type #{@type.inspect} needs %{#{missing}}, " \
+              "but only these keys were given: #{msg_keys.keys.inspect}"
       end
     end
 

@@ -337,15 +337,14 @@ mistaken for a business failure (it reaches your 500 page, your error tracker, o
 It is also published as an `operation.error` event and logged at `ERROR` level with its class, message and backtrace.
 
 When an exception is something you do expect (a provider timeout, a unique constraint), declare it with
-`rescue_from` and it becomes a regular, localized `Failure`. The exception message is available to the template as
-`%{message}`:
+`rescue_from` and it becomes a regular, localized `Failure`. The template is filled with the operation's params:
 
 ```ruby
 class ChargeInvoice < NextStation::Operation
   errors do
     error_type :upstream_timeout do
-      message en: "The payment provider did not answer: %{message}",
-              sp: "El proveedor de pagos no respondió: %{message}"
+      message en: "The payment provider did not answer for invoice %{invoice_id}",
+              sp: "El proveedor de pagos no respondió para la factura %{invoice_id}"
     end
   end
 
@@ -358,7 +357,12 @@ end
 - Subclasses match too (`rescue_from IOError` also covers `Errno::ECONNRESET`).
 - A subclass of the operation wins over its parent, and the last `rescue_from` wins inside the same class.
 - With `retry_if`, the step is retried first; only the exception that survives the last attempt is converted.
-- The exception class and backtrace never travel inside the `Result`, so serializing `error.details` is safe.
+- The exception (class, message, backtrace) never travels inside the `Result`: its message often holds internals,
+  such as SQL or hostnames, that must not reach a client. It goes to the logs instead: the `operation.stop` event
+  carries it as `:exception`, and the built-in logger writes that line at `WARN` with the exception's class and message.
+- If a template names a key that is not in the params (`%{email}` with no `:email`), the operation raises
+  `NextStation::ErrorMessageError`, whose `cause` is the original exception, and publishes `operation.error`.
+  The same holds for `error!` with missing `msg_keys`.
 - `NextStation::Error` (the gem's own misuse errors, like a step that does not return the state) is never converted.
 
 ### Multi-language Support

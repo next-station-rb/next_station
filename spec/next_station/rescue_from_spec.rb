@@ -10,7 +10,7 @@ RSpec.describe 'Unexpected exceptions and rescue_from' do
     Class.new(NextStation::Operation) do
       errors do
         error_type :upstream_timeout do
-          message en: 'The provider did not answer: %{message}', sp: 'El proveedor no respondió: %{message}'
+          message en: 'The provider %{provider} did not answer', sp: 'El proveedor %{provider} no respondió'
         end
         error_type :other do
           message en: 'Other'
@@ -43,27 +43,45 @@ RSpec.describe 'Unexpected exceptions and rescue_from' do
   end
 
   describe '.rescue_from' do
-    it 'turns the declared exception into the declared Failure, with the message in the template' do
+    it 'turns the declared exception into the declared Failure, filling the template with the params' do
       op = operation_raising(UpstreamTimeout.new('read timed out')) { rescue_from UpstreamTimeout, as: :upstream_timeout }
-      result = op.new.call
+      result = op.new.call({ provider: 'acme' })
 
       expect(result).to be_failure
       expect(result.error.type).to eq(:upstream_timeout)
-      expect(result.error.message).to eq('The provider did not answer: read timed out')
+      expect(result.error.message).to eq('The provider acme did not answer')
+    end
+
+    it 'accepts params with string keys' do
+      op = operation_raising(UpstreamTimeout.new('x')) { rescue_from UpstreamTimeout, as: :upstream_timeout }
+
+      expect(op.new.call({ 'provider' => 'acme' }).error.message).to eq('The provider acme did not answer')
     end
 
     it 'localizes the message like any other error' do
       op = operation_raising(UpstreamTimeout.new('x')) { rescue_from UpstreamTimeout, as: :upstream_timeout }
 
-      expect(op.new.call({}, { lang: :sp }).error.message).to eq('El proveedor no respondió: x')
+      expect(op.new.call({ provider: 'acme' }, { lang: :sp }).error.message).to eq('El proveedor acme no respondió')
     end
 
-    it 'keeps the exception class and backtrace out of the result' do
-      op = operation_raising(UpstreamTimeout.new('x')) { rescue_from UpstreamTimeout, as: :upstream_timeout }
-      error = op.new.call.error
+    it 'keeps the exception (class, message, backtrace) out of the result, since it may hold internals' do
+      leaky = UpstreamTimeout.new('UNIQUE constraint failed: users.email')
+      op = operation_raising(leaky) { rescue_from UpstreamTimeout, as: :upstream_timeout }
+      error = op.new.call({ provider: 'acme' }).error
 
       expect(error.details).to eq({})
-      expect(error.message).not_to include('UpstreamTimeout')
+      expect(error.msg_keys).to eq(provider: 'acme')
+      expect([error.message, error.msg_keys.inspect]).to all(satisfy { |text| !text.include?('UNIQUE') })
+    end
+
+    it 'raises a clear error, caused by the original exception, when the template names a missing key' do
+      original = UpstreamTimeout.new('x')
+      op = operation_raising(original) { rescue_from UpstreamTimeout, as: :upstream_timeout }
+
+      expect { op.new.call({ other: 1 }) }.to raise_error(NextStation::ErrorMessageError) { |error|
+        expect(error.message).to include(':upstream_timeout', '%{provider}', '[:other]')
+        expect(error.cause).to equal(original)
+      }
     end
 
     it 'matches subclasses and accepts several classes' do
@@ -71,7 +89,7 @@ RSpec.describe 'Unexpected exceptions and rescue_from' do
         rescue_from IOError, UpstreamTimeout, as: :upstream_timeout
       end
 
-      expect(op.new.call.error.type).to eq(:upstream_timeout)
+      expect(op.new.call({ provider: 'a' }).error.type).to eq(:upstream_timeout)
     end
 
     it 'still propagates what was not declared, even if another exception is mapped' do
@@ -86,13 +104,13 @@ RSpec.describe 'Unexpected exceptions and rescue_from' do
         rescue_from UpstreamTimeout, as: :upstream_timeout
       end
 
-      expect(op.new.call.error.type).to eq(:upstream_timeout)
+      expect(op.new.call({ provider: 'a' }).error.type).to eq(:upstream_timeout)
     end
 
     it 'inherits mappings, and a subclass declaration wins over its parent' do
       parent = Class.new(NextStation::Operation) do
         errors do
-          error_type(:upstream_timeout) { message en: 'timeout %{message}' }
+          error_type(:upstream_timeout) { message en: 'timeout' }
           error_type(:other) { message en: 'other' }
         end
         rescue_from UpstreamTimeout, as: :upstream_timeout
@@ -110,13 +128,13 @@ RSpec.describe 'Unexpected exceptions and rescue_from' do
     it 'retries first and converts only the exception that survives the last attempt' do
       calls = 0
       op = Class.new(NextStation::Operation) do
-        errors { error_type(:upstream_timeout) { message en: 'gave up: %{message}' } }
+        errors { error_type(:upstream_timeout) { message en: 'gave up' } }
         rescue_from UpstreamTimeout, as: :upstream_timeout
         process { step :flaky, attempts: 3, delay: 0, retry_if: ->(_state, error) { error.is_a?(UpstreamTimeout) } }
         define_method(:flaky) { |_state| (calls += 1) && raise(UpstreamTimeout, "try #{calls}") }
       end
 
-      expect(op.new.call.error.message).to eq('gave up: try 3')
+      expect(op.new.call.error.message).to eq('gave up')
       expect(calls).to eq(3)
     end
 
@@ -135,13 +153,13 @@ RSpec.describe 'Unexpected exceptions and rescue_from' do
     it 'converts exceptions raised by a nested operation the parent declared' do
       child = operation_raising(UpstreamTimeout.new('deep'))
       parent = Class.new(NextStation::Operation) do
-        errors { error_type(:upstream_timeout) { message en: 'parent: %{message}' } }
+        errors { error_type(:upstream_timeout) { message en: 'parent: %{provider}' } }
         rescue_from UpstreamTimeout, as: :upstream_timeout
         process { step :go }
         define_method(:go) { |state| call_operation(state, child, with_params: {}) }
       end
 
-      expect(parent.new.call.error.message).to eq('parent: deep')
+      expect(parent.new.call({ provider: 'acme' }).error.message).to eq('parent: acme')
     end
   end
 
@@ -176,10 +194,30 @@ RSpec.describe 'Unexpected exceptions and rescue_from' do
     end
 
     it 'publishes operation.stop, and no operation.error, for a mapped exception' do
-      op = operation_raising(UpstreamTimeout.new('x')) { rescue_from UpstreamTimeout, as: :upstream_timeout }
-      op.new.call
+      error = UpstreamTimeout.new('x')
+      op = operation_raising(error) { rescue_from UpstreamTimeout, as: :upstream_timeout }
+      op.new.call({ provider: 'a' })
 
       expect(events.map(&:first)).to eq([:stop])
+      expect(events.first.last.to_h[:exception]).to equal(error)
+    end
+
+    it 'publishes operation.error, and no operation.stop, when the failure cannot be built' do
+      op = operation_raising(UpstreamTimeout.new('x')) { rescue_from UpstreamTimeout, as: :upstream_timeout }
+
+      expect { op.new.call }.to raise_error(NextStation::ErrorMessageError)
+      expect(events.map(&:first)).to eq([:error])
+    end
+
+    it 'publishes operation.error when an error! template names a missing key' do
+      op = Class.new(NextStation::Operation) do
+        errors { error_type(:taken) { message en: '%{email} is taken' } }
+        process { step :check }
+        def check(_state) = error!(type: :taken)
+      end
+
+      expect { op.new.call }.to raise_error(NextStation::ErrorMessageError, /%\{email\}/)
+      expect(events.map(&:first)).to eq([:error])
     end
 
     it 'still raises the original exception when the monitor does not know operation.error' do
@@ -231,6 +269,16 @@ RSpec.describe 'Unexpected exceptions and rescue_from' do
       expect(entry['message']).to include('ArgumentError', 'bad input')
       expect(entry.dig('payload', 'exception')).to eq('ArgumentError')
       expect(entry.dig('payload', 'backtrace')).not_to be_empty
+    end
+
+    it 'logs a rescued exception at WARN, with its class and message, while the result stays clean' do
+      op = operation_raising(UpstreamTimeout.new('read timed out')) { rescue_from UpstreamTimeout, as: :upstream_timeout }
+      op.new.call({ provider: 'acme' })
+
+      entry = output.string.lines.map { |line| JSON.parse(line) }.find { |log| log.dig('origin', 'event') == 'operation.stop' }
+      expect(entry['level']).to eq('WARN')
+      expect(entry['message']).to include('UpstreamTimeout', 'read timed out')
+      expect(entry['payload']).to include('error_type' => 'upstream_timeout', 'exception' => 'UpstreamTimeout')
     end
   end
 

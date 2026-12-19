@@ -66,20 +66,29 @@ module NextStation
       state = State.new(params, context, self.class.loaded_plugins)
       Lifecycle.notify_plugins(self, :on_operation_start, state)
 
-      # Only the steps run inside the `begin`: a failing plugin hook or monitor is never mistaken for a step error.
+      lang = context[:lang] || :en
+      rescued = nil
+      # Only the steps, and the result built from them, run inside the `begin`: a failing plugin hook or
+      # monitor is never mistaken for a step error. The outer rescue reports whatever escapes, including a
+      # failure that could not be built (for instance a message template naming a missing key).
       result = begin
-        state = execute_nodes(self.class.steps, state)
-        Lifecycle.success_result(self.class, state)
-      rescue Halt => e
-        Lifecycle.failure_from_halt(self.class, e, context[:lang] || :en)
-      rescue StandardError => e
-        error_type = self.class.error_type_for_exception(e)
-        Lifecycle.raise_unexpected(self, e, state, start_time) unless error_type
+        begin
+          state = execute_nodes(self.class.steps, state)
+          Lifecycle.success_result(self.class, state)
+        rescue Halt => e
+          Lifecycle.failure_from_halt(self.class, e, lang)
+        rescue StandardError => e
+          error_type = self.class.error_type_for_exception(e)
+          raise unless error_type
 
-        Lifecycle.failure_from_exception(self.class, error_type, e, context[:lang] || :en)
+          rescued = e
+          Lifecycle.failure_from_exception(self.class, error_type, state, lang)
+        end
+      rescue StandardError => e
+        Lifecycle.raise_unexpected(self, e, state, start_time)
       end
 
-      Lifecycle.finish(self, result, state, start_time)
+      Lifecycle.finish(self, result, state, start_time, rescued: rescued)
     end
 
     # Built-in step for performing validation.

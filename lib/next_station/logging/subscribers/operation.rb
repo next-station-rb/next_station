@@ -56,9 +56,26 @@ module NextStation
           payload[:duration] = event[:duration]
           payload[:result] = result_status
           payload[:error_type] = result_error_type.to_s if result_error_type
+          rescued = event.to_h[:exception]
+          return log_rescued(event, payload, rescued) if rescued
 
           log_event(event, extra_data: {
             message: "completed operation: #{event[:operation]} with #{result_status}",
+            event_kind: 'operation.stop',
+            payload: payload
+          })
+        end
+
+        private
+
+        # A failure that came from an exception declared with `rescue_from`: the client gets the clean error,
+        # operators get the exception, at WARN.
+        def log_rescued(event, payload, exception)
+          # No backtrace: the exception was expected, so where it came from is not news.
+          payload.merge!(exception: exception.class.name, exception_message: exception.message)
+          log_event(event, level: :warn, extra_data: {
+            message: "completed operation: #{event[:operation]} with failure " \
+                     "(rescued #{exception.class}: #{exception.message})",
             event_kind: 'operation.stop',
             payload: payload
           })

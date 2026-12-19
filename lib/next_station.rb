@@ -25,6 +25,9 @@ module NextStation
 
   # Raised when there is a configuration error related to validations.
   class ValidationError < Error; end
+
+  # Raised when an error message template names a key that was not provided.
+  class ErrorMessageError < Error; end
 end
 
 require_relative 'next_station/version'

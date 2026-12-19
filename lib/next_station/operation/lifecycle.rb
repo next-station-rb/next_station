@@ -42,11 +42,19 @@ module NextStation
         build_failure(operation_class, halt.type, lang, msg_keys: halt.msg_keys, details: halt.details)
       end
 
-      # The exception message reaches the error template as `%{message}`. The exception itself (class, backtrace)
-      # never travels inside the result.
+      # The error template is filled with the operation's params, never with the exception: its message often
+      # holds internals (SQL, hostnames) that must not reach a client. The exception is reported to the logs
+      # through `operation.stop` instead (see {#finish}).
       # @return [NextStation::Result::Failure]
-      def failure_from_exception(operation_class, error_type, exception, lang)
-        build_failure(operation_class, error_type, lang, msg_keys: { message: exception.message }, details: {})
+      def failure_from_exception(operation_class, error_type, state, lang)
+        build_failure(operation_class, error_type, lang, msg_keys: template_keys(state.params), details: {})
+      end
+
+      # @return [Hash{Symbol => Object}]
+      def template_keys(params)
+        return {} unless params.respond_to?(:to_h)
+
+        params.to_h.transform_keys { |key| key.respond_to?(:to_sym) ? key.to_sym : key }
       end
 
       # @raise [RuntimeError] When the error type was never declared with `errors`.
@@ -66,14 +74,13 @@ module NextStation
       end
 
       # Runs the `on_operation_stop` hooks and publishes `operation.stop`.
+      # @param rescued [Exception, nil] The exception a `rescue_from` turned into this failure, if any.
       # @return [NextStation::Result] The same result, for chaining.
-      def finish(operation, result, state, start_time)
+      def finish(operation, result, state, start_time, rescued: nil)
         notify_plugins(operation, :on_operation_stop, result, state)
-        NextStation.config.monitor.publish('operation.stop',
-                                           operation: operation.class.name,
-                                           duration: duration(start_time),
-                                           result: result,
-                                           state: state)
+        payload = { operation: operation.class.name, duration: duration(start_time), result: result, state: state }
+        payload[:exception] = rescued if rescued
+        NextStation.config.monitor.publish('operation.stop', **payload)
         result
       end
 
