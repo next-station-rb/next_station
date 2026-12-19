@@ -98,12 +98,8 @@ RSpec.describe NextStation::Operation do
         end
       end
 
-      it 'returns a failure result with error details' do
-        result = failing_op_class.new.call
-        expect(result).to be_failure
-        expect(result.error.type).to eq(:exception)
-        expect(result.error.message).to eq('Boom!')
-        expect(result.error.details[:backtrace]).not_to be_empty
+      it 'raises the exception: an undeclared exception is a bug, not a Failure' do
+        expect { failing_op_class.new.call }.to raise_error(RuntimeError, 'Boom!')
       end
     end
   end

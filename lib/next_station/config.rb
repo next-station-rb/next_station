@@ -26,6 +26,7 @@ module NextStation
     monitor = Dry::Monitor::Notifications.new(:next_station)
     monitor.register_event('operation.start')
     monitor.register_event('operation.stop')
+    monitor.register_event('operation.error')
     monitor.register_event('step.start')
     monitor.register_event('step.stop')
     monitor.register_event('step.retry')

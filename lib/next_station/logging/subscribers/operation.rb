@@ -8,10 +8,16 @@ module NextStation
       # Subscriber for operation lifecycle events.
       # @api private
       class Operation < Base
+        # Lines of backtrace kept in the log entry of an unexpected exception.
+        BACKTRACE_LINES = 15
+
         # @param monitor [Dry::Monitor::Notifications]
         def subscribe(monitor)
           monitor.subscribe('operation.start') { |event| on_start(event) }
           monitor.subscribe('operation.stop') { |event| on_stop(event) }
+          # Custom monitors may not know this event yet; registering twice is harmless.
+          monitor.register_event('operation.error')
+          monitor.subscribe('operation.error') { |event| on_error(event) }
         end
 
         # @param event [Dry::Monitor::Event]
@@ -19,6 +25,25 @@ module NextStation
           log_event(event, extra_data: {
             message: "Started operation: #{event[:operation]}",
             event_kind: 'operation.start'
+          })
+        end
+
+        # Logs an unexpected exception (one that was not declared with `rescue_from`) right before it is raised again.
+        # The backtrace is cut to its first lines: the full one travels in the exception itself.
+        # @param event [Dry::Monitor::Event]
+        def on_error(event)
+          error = event[:error]
+          payload = {
+            duration: event[:duration],
+            exception: error.class.name,
+            exception_message: error.message,
+            backtrace: Array(error.backtrace).first(BACKTRACE_LINES)
+          }
+
+          log_event(event, level: :error, extra_data: {
+            message: "failed operation: #{event[:operation]} with #{error.class}: #{error.message}",
+            event_kind: 'operation.error',
+            payload: payload
           })
         end
 

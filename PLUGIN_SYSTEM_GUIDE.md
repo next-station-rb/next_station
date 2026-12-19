@@ -101,6 +101,10 @@ module MyPlugin
     # logic
   end
 
+  def self.on_operation_error(operation, error, state)
+    # logic
+  end
+
   def self.around_step(operation, node, state)
     # logic before
     result = yield
@@ -133,13 +137,25 @@ end
 ```
 
 #### `on_operation_stop(operation, result, state)`
-Called once after the operation completes, whether it succeeded, failed, or was halted.
+Called once after the operation completes with a result, whether it succeeded, failed, or was halted. It is not called when an unexpected exception propagates: see `on_operation_error`.
 
 **Example: Log Operation Result**
 ```ruby
 def self.on_operation_stop(operation, result, state)
   status = result.success? ? "SUCCESS" : "FAILURE"
   operation.publish_log(state, :info, "Operation #{operation.class.name} finished with status: #{status}")
+end
+```
+
+#### `on_operation_error(operation, error, state)`
+Called when an unexpected exception (one not declared with `rescue_from`) is about to be raised again to the caller.
+`on_operation_stop` is **not** called in that case, so clean up or release resources in both hooks.
+The hook cannot swallow the exception.
+
+**Example: Report to an error tracker**
+```ruby
+def self.on_operation_error(operation, error, state)
+  ErrorTracker.capture(error, operation: operation.class.name, step: state.current_step)
 end
 ```
 

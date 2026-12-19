@@ -146,7 +146,7 @@ RSpec.describe 'Plugin System' do
       def fail_step(_state); raise 'boom'; end
     end
 
-    fail_op.call
+    expect { fail_op.call }.to raise_error('boom')
     expect(dummy_plugin.failure_hook_called?).to be true
   end
 

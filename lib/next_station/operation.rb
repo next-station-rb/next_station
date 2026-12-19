@@ -2,6 +2,7 @@
 
 require_relative 'operation/errors'
 require_relative 'operation/node'
+require_relative 'operation/lifecycle'
 require_relative 'operation/class_methods'
 
 module NextStation
@@ -46,107 +47,39 @@ module NextStation
     end
 
     # Executes the operation.
+    #
+    # Expected failures (`error!`, validation, exceptions mapped with `rescue_from`) come back as a
+    # {NextStation::Result::Failure}. Any other exception is a bug: it is published as `operation.error`
+    # and raised again, so it is never mistaken for a business failure.
     # @param params [Hash] Input parameters.
     # @param context [Hash] Execution context (e.g. :lang).
     # @example operation.call(name: 'john', age: 25)
     # @example operation.call(params: { name: 'john', age: 25 }, context: { lang: :en })
     # @return [NextStation::Result]
+    # @raise [StandardError] Whatever a step raises that was not declared with `rescue_from`.
     def call(params = {}, context = {})
-      monitor = NextStation.config.monitor
-
-      monitor.publish('operation.start', operation: self.class.name, params: params, context: context)
-
+      NextStation.config.monitor.publish('operation.start',
+                                         operation: self.class.name, params: params, context: context)
       start_time = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-
-      if self.class.validation_enforced? && !self.class.has_step?(:validation)
-        raise ValidationError, 'Validation is enforced but step :validation is missing from process block'
-      end
+      Lifecycle.enforce_validation_step!(self.class)
 
       state = State.new(params, context, self.class.loaded_plugins)
-      lang = context[:lang] || :en
+      Lifecycle.notify_plugins(self, :on_operation_start, state)
 
-      self.class.loaded_plugins.each do |mod|
-        mod.on_operation_start(self, state) if mod.respond_to?(:on_operation_start)
-      end
-
-      begin
+      # Only the steps run inside the `begin`: a failing plugin hook or monitor is never mistaken for a step error.
+      result = begin
         state = execute_nodes(self.class.steps, state)
+        Lifecycle.success_result(self.class, state)
       rescue Halt => e
-        result = if e.error
-                   Result::Failure.new(e.error)
-                 else
-                   definition = self.class.error_definitions[e.type]
-                   raise "Undeclared error type: #{e.type}" unless definition
-
-                   message = definition.resolve_message(lang, e.msg_keys)
-                   Result::Failure.new(
-                     Result::Error.new(
-                       type: e.type,
-                       message: message,
-                       help_url: definition.help_url,
-                       details: e.details,
-                       msg_keys: e.msg_keys
-                     )
-                   )
-                 end
-
-        self.class.loaded_plugins.each do |mod|
-          mod.on_operation_stop(self, result, state) if mod.respond_to?(:on_operation_stop)
-        end
-
-        monitor.publish('operation.stop',
-                        operation: self.class.name,
-                        duration: duration(start_time),
-                        result: result,
-                        state: state)
-        return result
-      rescue NextStation::ValidationError => e
-        raise e
-      rescue NextStation::Error => e
-        raise e
+        Lifecycle.failure_from_halt(self.class, e, context[:lang] || :en)
       rescue StandardError => e
-        result = Result::Failure.new(
-          Result::Error.new(
-            type: :exception,
-            message: e.message,
-            details: { backtrace: e.backtrace }
-          )
-        )
+        error_type = self.class.error_type_for_exception(e)
+        Lifecycle.raise_unexpected(self, e, state, start_time) unless error_type
 
-        self.class.loaded_plugins.each do |mod|
-          mod.on_operation_stop(self, result, state) if mod.respond_to?(:on_operation_stop)
-        end
-
-        monitor.publish('operation.stop',
-                        operation: self.class.name,
-                        duration: duration(start_time),
-                        result: result,
-                        state: state)
-        return result
+        Lifecycle.failure_from_exception(self.class, error_type, e, context[:lang] || :en)
       end
 
-      key = self.class.result_key || :result
-      unless state.key?(key)
-        raise NextStation::MissingResultKeyError, "Missing result key #{key.inspect} in state. " \
-                                                 'Operations must set this key or use result_at to specify another one.'
-      end
-
-      result = Result::Success.new(
-        state[key],
-        schema: self.class.result_class,
-        enforced: self.class.schema_enforced?
-      )
-
-      self.class.loaded_plugins.each do |mod|
-        mod.on_operation_stop(self, result, state) if mod.respond_to?(:on_operation_stop)
-      end
-
-      monitor.publish('operation.stop',
-                      operation: self.class.name,
-                      duration: duration(start_time),
-                      result: result,
-                      state: state)
-      result
+      Lifecycle.finish(self, result, state, start_time)
     end
 
     # Built-in step for performing validation.

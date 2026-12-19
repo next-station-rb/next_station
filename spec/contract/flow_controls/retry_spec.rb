@@ -36,7 +36,7 @@ RSpec.describe 'Add resilience to flaky steps using retry_if, attempts, and dela
     expect(correct_result.value[:step_two_executed]).to eq(true)
   end
 
-  it 'expect to handle error after 5 attempts' do
-    expect(reties_exceeded.failure?).to eq(true)
+  it 'raises the last exception after 5 attempts' do
+    expect { reties_exceeded }.to raise_error(RuntimeError, 'External Error')
   end
 end

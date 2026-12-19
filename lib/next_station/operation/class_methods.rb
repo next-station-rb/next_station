@@ -90,6 +90,42 @@ module NextStation
         parent_defs.merge(@error_definitions || {})
       end
 
+      # Turns an exception your operation can expect into one of its declared errors (a `Failure`).
+      # Anything not declared here is a bug: it is not converted, it propagates (see {Operation#call}).
+      # The exception message is available to the error template as `%{message}`.
+      #
+      # When several declarations match, a subclass wins over its parent, and the last one declared wins
+      # within the same class.
+      # @param exception_classes [Array<Class>] One or more exception classes (subclasses match too).
+      # @param as [Symbol] A declared error type, see {#errors}.
+      # @raise [ArgumentError] If no class is given, or one is not an Exception class.
+      # @example
+      #   errors do
+      #     error_type(:upstream_timeout) { message en: 'The provider did not answer in time' }
+      #   end
+      #   rescue_from Net::ReadTimeout, Net::OpenTimeout, as: :upstream_timeout
+      def rescue_from(*exception_classes, as:)
+        invalid = exception_classes.reject { |klass| klass.is_a?(Class) && klass <= Exception }
+        raise ArgumentError, 'rescue_from needs at least one exception class' if exception_classes.empty?
+        raise ArgumentError, "rescue_from expects Exception classes, got: #{invalid.inspect}" unless invalid.empty?
+
+        exception_classes.each { |klass| own_exception_mappings << [klass, as] }
+      end
+
+      # @return [Array<Array(Class, Symbol)>] Declared mappings, highest priority first (own, then inherited).
+      def exception_mappings
+        inherited = superclass.respond_to?(:exception_mappings) ? superclass.exception_mappings : []
+        own_exception_mappings.reverse + inherited
+      end
+
+      # @param exception [Exception]
+      # @return [Symbol, nil] The error type declared for it, or nil when it is a bug that must propagate.
+      def error_type_for_exception(exception)
+        return nil if exception.is_a?(NextStation::Error) # the gem's own misuse errors are never converted
+
+        exception_mappings.find { |klass, _type| exception.is_a?(klass) }&.last
+      end
+
       # Defines the key in the state where the final result is stored.
       # @param key [Symbol]
       def result_at(key)
@@ -293,6 +329,12 @@ module NextStation
       # @return [Array<Module>] The plugins loaded into this operation.
       def loaded_plugins
         @loaded_plugins ||= (superclass.respond_to?(:loaded_plugins) ? superclass.loaded_plugins.dup : [])
+      end
+
+      private
+
+      def own_exception_mappings
+        @own_exception_mappings ||= []
       end
     end
   end

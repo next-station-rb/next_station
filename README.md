@@ -329,6 +329,38 @@ def check_email(state)
 end
 ```
 
+### Unexpected Exceptions and `rescue_from`
+
+A `Failure` is for errors you expect and declared (`error!`, validation). Any other exception raised by a step is a
+bug, and NextStation does **not** turn it into a `Failure`: it propagates to the caller untouched, so it is never
+mistaken for a business failure (it reaches your 500 page, your error tracker, or your job retry).
+It is also published as an `operation.error` event and logged at `ERROR` level with its class, message and backtrace.
+
+When an exception is something you do expect (a provider timeout, a unique constraint), declare it with
+`rescue_from` and it becomes a regular, localized `Failure`. The exception message is available to the template as
+`%{message}`:
+
+```ruby
+class ChargeInvoice < NextStation::Operation
+  errors do
+    error_type :upstream_timeout do
+      message en: "The payment provider did not answer: %{message}",
+              sp: "El proveedor de pagos no respondió: %{message}"
+    end
+  end
+
+  rescue_from Net::ReadTimeout, Net::OpenTimeout, as: :upstream_timeout
+
+  # ...
+end
+```
+
+- Subclasses match too (`rescue_from IOError` also covers `Errno::ECONNRESET`).
+- A subclass of the operation wins over its parent, and the last `rescue_from` wins inside the same class.
+- With `retry_if`, the step is retried first; only the exception that survives the last attempt is converted.
+- The exception class and backtrace never travel inside the `Result`, so serializing `error.details` is safe.
+- `NextStation::Error` (the gem's own misuse errors, like a step that does not return the state) is never converted.
+
 ### Multi-language Support
 
 You can specify the desired language when calling the operation via the context:
@@ -561,7 +593,10 @@ end
 **Available Events:**
 
 - `operation.start`: Triggered when an operation starts.
-- `operation.stop`: Triggered when an operation finishes (success or failure). Includes `duration` and `result`.
+- `operation.stop`: Triggered when an operation finishes with a result (success or failure). Includes `duration` and `result`.
+- `operation.error`: Triggered when an unexpected exception (not declared with `rescue_from`) is about to be raised
+  again. Includes `duration`, `error` (the exception) and `state`. `operation.stop` is not published in that case.
+  Custom monitors get it registered automatically.
 - `step.start`: Triggered before a step starts.
 - `step.stop`: Triggered after a step finishes. Includes `duration` and `state`.
 - `step.retry`: Triggered when a step fails and is about to be retried.

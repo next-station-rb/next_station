@@ -72,9 +72,7 @@ RSpec.describe 'NextStation::Operation Retry Logic' do
   before { FailedRetryOperation.reset_attempts }
 
   it 're-raises the exception if attempts run out' do
-    result = FailedRetryOperation.new.call
-    expect(result).not_to be_success
-    expect(result.error.message).to eq('Permanent error')
+    expect { FailedRetryOperation.new.call }.to raise_error(StandardError, 'Permanent error')
     expect(FailedRetryOperation.attempts).to eq(2)
   end
 

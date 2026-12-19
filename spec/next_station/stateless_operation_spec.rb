@@ -27,7 +27,6 @@ RSpec.describe 'Stateless operations' do
     expect(echo_class.new).to be_frozen
   end
 
-  # Today `call` rescues StandardError, so the FrozenError surfaces as a Failure(:exception).
   it 'rejects a step that stores per-call data in an instance variable' do
     op_class = Class.new(NextStation::Operation) do
       process { step :leaky }
@@ -39,10 +38,7 @@ RSpec.describe 'Stateless operations' do
       end
     end
 
-    result = op_class.new.call(user: 'bob')
-
-    expect(result).to be_failure
-    expect(result.error.message).to match(/frozen/i)
+    expect { op_class.new.call(user: 'bob') }.to raise_error(FrozenError)
   end
 
   it 'keeps each concurrent call isolated when sharing one instance' do
