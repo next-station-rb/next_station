@@ -14,7 +14,7 @@ NextStation is a lightweight, thread-safe toolkit for building Railway Oriented 
 - Validations (dry-validation) and Results (dry-struct) integration
 - Step controls: conditional skip, retries, and minimal branching
 - Dependency Injection
-- Plugins system with hook points (includes JSON Logging via semantic_logger)
+- Plugins system with hook points
 - Introspection via class config helpers
 
 ## 1. Design Principles
