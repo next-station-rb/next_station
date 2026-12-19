@@ -113,7 +113,7 @@ RSpec.describe 'Input Validation (dry-validation)' do
 
   describe 'Default message localization and inheritance' do
     it 'supports Spanish default message' do
-      result = operation_class.new.call({ email: 'invalid', age: '17' }, { lang: :sp })
+      result = operation_class.new.call({ email: 'invalid', age: '17' }, { locale: :es })
       expect(result.error.message).to eq('Uno o más parámetros son inválidos. Ver detalles de validación.')
     end
 

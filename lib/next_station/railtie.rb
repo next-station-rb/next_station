@@ -10,6 +10,8 @@ module NextStation
   # - Takes the environment from `Rails.env`.
   # - Re-publishes events through ActiveSupport::Notifications, masking `config.filter_parameters` in the params
   #   (`config.next_station.active_support_notifications`).
+  # - Uses Rails I18n: `I18n.locale` is the locale of a call that gives none, error messages can live under
+  #   `next_station.errors` in `config/locales`, and so can validation messages (`config.next_station.i18n`).
   # - Makes NextStation::Controller available, to render results from controllers (include it yourself).
   # - Runs `transaction` blocks and `after_commit` callbacks with ActiveRecord, when the app uses it
   #   (`config.next_station.active_record_transactions`).
@@ -21,10 +23,13 @@ module NextStation
     config.next_station.rails_logger = true
     config.next_station.active_support_notifications = true
     config.next_station.active_record_transactions = true
+    config.next_station.i18n = true
 
     initializer 'next_station.configure' do |app|
       NextStation.config.environment = ::Rails.env.to_s
       NextStation.config.logger = ::Rails.logger if app.config.next_station.rails_logger
+      # Runs before Rails loads its I18n files, so the app's `config/locales` override the gem's messages.
+      NextStation.config.i18n = true if app.config.next_station.i18n
     end
 
     initializer 'next_station.transactions' do |app|

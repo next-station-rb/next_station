@@ -30,6 +30,15 @@ RSpec.describe 'NextStation::Railtie' do
       expect(report['controller_loaded']).to be(true)
     end
 
+    it "uses Rails I18n, letting the app's config/locales override and add messages" do
+      expect(report).to include(
+        'i18n' => true,
+        'validation_details' => { 'email' => ['es obligatorio'] },
+        'taken_message' => 'Ya existe una cuenta con a@b.c',
+        'taken_message_en' => 'Email a@b.c is taken'
+      )
+    end
+
     it 'logs through Rails.logger as rendered JSON lines, keeping its tags' do
       expect(report['logger_is_rails_logger']).to be(true)
       line = report['log_lines'].find { |entry| entry.include?('operation.stop') }

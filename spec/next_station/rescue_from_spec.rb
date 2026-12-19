@@ -10,7 +10,7 @@ RSpec.describe 'Unexpected exceptions and rescue_from' do
     Class.new(NextStation::Operation) do
       errors do
         error_type :upstream_timeout do
-          message en: 'The provider %{provider} did not answer', sp: 'El proveedor %{provider} no respondió'
+          message en: 'The provider %{provider} did not answer', es: 'El proveedor %{provider} no respondió'
         end
         error_type :other do
           message en: 'Other'
@@ -61,7 +61,7 @@ RSpec.describe 'Unexpected exceptions and rescue_from' do
     it 'localizes the message like any other error' do
       op = operation_raising(UpstreamTimeout.new('x')) { rescue_from UpstreamTimeout, as: :upstream_timeout }
 
-      expect(op.new.call({ provider: 'acme' }, { lang: :sp }).error.message).to eq('El proveedor acme no respondió')
+      expect(op.new.call({ provider: 'acme' }, { locale: :es }).error.message).to eq('El proveedor acme no respondió')
     end
 
     it 'keeps the exception (class, message, backtrace) out of the result, since it may hold internals' do

@@ -78,6 +78,7 @@ RSpec.describe 'Result pattern matching' do
   it 'exposes the error as a Hash' do
     error = NextStation::Result::Error.new(type: :oops, message: 'Oops', details: { a: 1 })
 
-    expect(error.to_h).to eq(type: :oops, message: 'Oops', help_url: nil, details: { a: 1 }, msg_keys: {})
+    expect(error.to_h).to eq(type: :oops, message: 'Oops', help_url: nil, details: { a: 1 }, msg_keys: {},
+                                 locale: nil)
   end
 end

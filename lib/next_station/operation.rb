@@ -15,7 +15,7 @@ module NextStation
     errors do
       error_type :validation do
         message en: 'One or more parameters are invalid. See validation details.',
-                sp: 'Uno o más parámetros son inválidos. Ver detalles de validación.'
+                es: 'Uno o más parámetros son inválidos. Ver detalles de validación.'
       end
     end
 
@@ -53,9 +53,10 @@ module NextStation
     # and raised again, so it is never mistaken for a business failure.
     # @param params [Hash, #to_h] Input parameters. Anything else that responds to `to_h` (permitted
     #   `ActionController::Parameters`, a Struct) is converted first.
-    # @param context [Hash] Execution context (e.g. :lang).
+    # @param context [Hash] Execution context, shared with nested operations. `:locale` picks the language of
+    #   the messages (see {NextStation::State#locale}).
     # @example operation.call(name: 'john', age: 25)
-    # @example operation.call(params: { name: 'john', age: 25 }, context: { lang: :en })
+    # @example operation.call({ name: 'john', age: 25 }, { locale: :es })
     # @return [NextStation::Result]
     # @raise [StandardError] Whatever a step raises that was not declared with `rescue_from`.
     def call(params = {}, context = {})
@@ -68,7 +69,6 @@ module NextStation
       state = State.new(params, context, self.class.loaded_plugins)
       Lifecycle.notify_plugins(self, :on_operation_start, state)
 
-      lang = context[:lang] || :en
       rescued = nil
       # Only the steps, and the result built from them, run inside the `begin`: a failing plugin hook or
       # monitor is never mistaken for a step error. The outer rescue reports whatever escapes, including a
@@ -78,13 +78,13 @@ module NextStation
           state = execute_nodes(self.class.steps, state)
           Lifecycle.success_result(self.class, state)
         rescue Halt => e
-          Lifecycle.failure_from_halt(self.class, e, lang)
+          Lifecycle.failure_from_halt(self.class, e, state.locale)
         rescue StandardError => e
           error_type = self.class.error_type_for_exception(e)
           raise unless error_type
 
           rescued = e
-          Lifecycle.failure_from_exception(self.class, error_type, state, lang)
+          Lifecycle.failure_from_exception(self.class, error_type, state)
         end
         Transactions.after_commit(self, state) if built.success?
         built
@@ -104,7 +104,6 @@ module NextStation
 
       return state unless self.class.validation_enforced?
 
-      lang = state.context[:lang] || :en
       contract = self.class.validation_contract_instance
       result = contract.call(state.params)
 
@@ -112,19 +111,9 @@ module NextStation
         state[:params] = result.to_h
         state
       else
-        # Attempt to get localized errors from dry-validation, fallback to default if it fails
-        # (e.g. if I18n is not configured for that language in dry-validation)
-        validation_errors = begin
-          result.errors(locale: lang).to_h
-        rescue StandardError
-          result.errors.to_h
-        end
-
-        error!(
-          type: :validation,
-          msg_keys: { errors: validation_errors }.merge(state.params),
-          details: validation_errors
-        )
+        errors = Localization.validation_errors(result, state.locale)
+        # `%{errors}` gets one readable line; the params are left out, so a message can never echo them back.
+        error!(type: :validation, msg_keys: { errors: Localization.validation_sentence(errors) }, details: errors.to_h)
       end
     end
 
@@ -180,7 +169,7 @@ module NextStation
                     operation_class
                   end
 
-      result = operation.call(params, state.context)
+      result = operation.call(params, state.context.merge(locale: state.locale))
 
       if result.success?
         state[store_result_in_key] = result.value if store_result_in_key

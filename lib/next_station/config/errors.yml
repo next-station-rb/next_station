@@ -73,7 +73,7 @@ en:
       not:
         empty?: "cannot be empty"
 
-sp:
+es:
   next_station_validations:
     or: "o"
     errors:

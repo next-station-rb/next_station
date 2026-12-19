@@ -6,7 +6,7 @@ RSpec.describe NextStation::Errors do
   let(:shared_errors_class) do
     Class.new(NextStation::Errors) do
       error_type :not_found do
-        message en: 'Resource not found', sp: 'Recurso no encontrado'
+        message en: 'Resource not found', es: 'Recurso no encontrado'
       end
 
       error_type :unauthorized do

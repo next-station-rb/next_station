@@ -9,7 +9,7 @@ RSpec.describe 'Railway Pattern (Results & Errors)' do
     errors do
       error_type :email_taken do
         message en: 'Email %<email>s is taken'
-        message sp: 'El correo %<email>s ya existe'
+        message es: 'El correo %<email>s ya existe'
         help_url 'http://example.com/support/article/4278671'
       end
 
@@ -57,18 +57,14 @@ RSpec.describe 'Railway Pattern (Results & Errors)' do
     end
 
     it 'supports different languages for the error message' do
-      # Assuming we can pass lang in context or as a separate argument.
-      # The requirements say: "Support to print the error message in multiple langs with default to english"
-      # and "The error sould support also define the desired lang with fallback to english"
-
-      result = CreateUser.new.call({ email: 'taken@example.com' }, { lang: :sp })
+      result = CreateUser.new.call({ email: 'taken@example.com' }, { locale: :es })
 
       expect(result).to be_failure
       expect(result.error.message).to eq('El correo taken@example.com ya existe')
     end
 
     it 'falls back to English if language is not supported' do
-      result = CreateUser.new.call({ email: 'taken@example.com' }, { lang: :fr })
+      result = CreateUser.new.call({ email: 'taken@example.com' }, { locale: :fr })
 
       expect(result).to be_failure
       expect(result.error.message).to eq('Email taken@example.com is taken')
@@ -76,16 +72,16 @@ RSpec.describe 'Railway Pattern (Results & Errors)' do
   end
 
   describe 'Error DSL Validations' do
-    it 'raises an exception if English message is missing' do
+    it 'raises an exception if the default locale message is missing' do
       expect do
         Class.new(NextStation::Operation) do
           errors do
             error_type :no_en do
-              message sp: 'No hay mensaje en inglés'
+              message es: 'No hay mensaje en inglés'
             end
           end
         end
-      end.to raise_error(StandardError, /English message is required/)
+      end.to raise_error(NextStation::MissingTranslationError, /needs a message in the default locale \(:en\)/)
     end
 
     it 'raises an exception if more than one help_url is given' do

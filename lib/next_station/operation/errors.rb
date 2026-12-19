@@ -57,22 +57,53 @@ module NextStation
         @help_url = url
       end
 
-      # Validates whether the error definition is complete.
-      # @raise [RuntimeError] if the English message is missing.
+      # Checks that the error can always be told: it needs a message in the default locale. With `config.i18n`
+      # the check waits until the error is built, because its messages may live in the app's locale files.
+      # @raise [NextStation::MissingTranslationError]
       def validate!
-        raise "English message is required for error type: #{@type}" unless @messages[:en]
+        return if Localization.i18n?
+
+        default = Localization.default_locale
+        return if @messages.key?(default)
+
+        raise NextStation::MissingTranslationError,
+              "Error type #{@type.inspect} needs a message in the default locale (#{default.inspect})"
       end
 
-      # Resolves the error message for a given language.
-      # @param lang [Symbol, String]
+      # Resolves the error message for a locale. For each locale tried (see {NextStation::Localization}), with
+      # `config.i18n`, the I18n keys `next_station.errors.<operation>.<type>` and `next_station.errors.<type>`
+      # come first, then the messages declared with {#message}.
+      # @param locale [Symbol, String]
       # @param msg_keys [Hash]
+      # @param scope [String, nil] The operation's key segment (see {NextStation::Localization.scope_for}).
       # @return [String]
       # @raise [NextStation::ErrorMessageError] When the template names a key that `msg_keys` lacks.
-      def resolve_message(lang, msg_keys)
-        locale = @messages.key?(lang.to_sym) ? lang.to_sym : :en
+      # @raise [NextStation::MissingTranslationError] When no locale has a message for it.
+      def resolve_message(locale, msg_keys, scope: nil)
+        found = Localization.find(locale.to_sym, "error type #{@type.inspect}") do |candidate|
+          template = template_for(candidate, scope)
+          [candidate, template] if template
+        end
+        unless found
+          raise NextStation::MissingTranslationError,
+                "Error type #{@type.inspect} has no message in #{locale.inspect} nor in the default locale"
+        end
+
+        interpolate(*found, msg_keys)
+      end
+
+      private
+
+      def template_for(locale, scope)
+        keys = ["#{Localization::ERRORS_NAMESPACE}.#{@type}"]
+        keys.unshift("#{Localization::ERRORS_NAMESPACE}.#{scope}.#{@type}") if scope
+        Localization.i18n_template(keys, locale) || @messages[locale]
+      end
+
+      def interpolate(locale, template, msg_keys)
         missing = nil
         message = begin
-          @messages[locale] % msg_keys
+          template % msg_keys
         rescue KeyError => e
           missing = e.key
         end

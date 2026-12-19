@@ -53,18 +53,18 @@ module NextStation
 
       # A `Halt` carries either a declared error type (`error!`) or a ready-made error (from a child operation).
       # @return [NextStation::Result::Failure]
-      def failure_from_halt(operation_class, halt, lang)
+      def failure_from_halt(operation_class, halt, locale)
         return Result::Failure.new(halt.error) if halt.error
 
-        build_failure(operation_class, halt.type, lang, msg_keys: halt.msg_keys, details: halt.details)
+        build_failure(operation_class, halt.type, locale, msg_keys: halt.msg_keys, details: halt.details)
       end
 
       # The error template is filled with the operation's params, never with the exception: its message often
       # holds internals (SQL, hostnames) that must not reach a client. The exception is reported to the logs
       # through `operation.stop` instead (see {#finish}).
       # @return [NextStation::Result::Failure]
-      def failure_from_exception(operation_class, error_type, state, lang)
-        build_failure(operation_class, error_type, lang, msg_keys: template_keys(state.params), details: {})
+      def failure_from_exception(operation_class, error_type, state)
+        build_failure(operation_class, error_type, state.locale, msg_keys: template_keys(state.params), details: {})
       end
 
       # @return [Hash{Symbol => Object}]
@@ -75,17 +75,21 @@ module NextStation
       end
 
       # @raise [RuntimeError] When the error type was never declared with `errors`.
-      def build_failure(operation_class, type, lang, msg_keys:, details:)
+      def build_failure(operation_class, type, locale, msg_keys:, details:)
         definition = operation_class.error_definitions[type]
         raise "Undeclared error type: #{type}" unless definition
 
+        scope = Localization.scope_for(operation_class)
+        translator = ->(other) { definition.resolve_message(other, msg_keys, scope: scope) }
         Result::Failure.new(
           Result::Error.new(
             type: type,
-            message: definition.resolve_message(lang, msg_keys),
+            message: translator.call(locale),
             help_url: definition.help_url,
             details: details,
-            msg_keys: msg_keys
+            msg_keys: msg_keys,
+            locale: locale,
+            translator: translator
           )
         )
       end

@@ -131,12 +131,9 @@ module NextStation
       # @return [Symbol]
       attr_reader :type
 
-      # A human-readable message describing the error.
-      # @example "Email is already taken"
-      # @example "User not found"
-      # @example "Something went wrong, please try again."
-      # @return [String, nil]
-      attr_reader :message
+      # The locale {#message} was written in: the locale of the call (see NextStation::Localization).
+      # @return [Symbol, nil]
+      attr_reader :locale
 
       # An optional URL to help the end user resolve the error.
       # @example "https://example.com/help/invalid_input"
@@ -156,17 +153,35 @@ module NextStation
       # @param help_url [String, nil]
       # @param details [Hash]
       # @param msg_keys [Hash]
-      def initialize(type:, message: nil, help_url: nil, details: {}, msg_keys: {})
+      # @param locale [Symbol, nil] The locale `message` is in.
+      # @param translator [#call, nil] Builds the message in another locale (receives the locale).
+      def initialize(type:, message: nil, help_url: nil, details: {}, msg_keys: {}, locale: nil, translator: nil)
         @type = type
         @message = message
         @help_url = help_url
         @details = details
         @msg_keys = msg_keys
+        @locale = locale&.to_sym
+        @translator = translator
+      end
+
+      # A human-readable message describing the error, in the locale of the call. Give a locale to build it in
+      # another one, for instance to log in English what the client read in Spanish. Only the message changes:
+      # `details` (and `%{errors}` in a validation message) stay in the locale of the call.
+      # @example error.message # => "El correo ya existe"
+      # @example error.message(:en) # => "Email is already taken"
+      # @param locale [Symbol, String, nil]
+      # @return [String, nil]
+      # @raise [NextStation::MissingTranslationError] See NextStation::Localization.
+      def message(locale = nil)
+        return @message if locale.nil? || @translator.nil? || locale.to_sym == @locale
+
+        @translator.call(locale.to_sym)
       end
 
       # @return [Hash{Symbol => Object}]
       def to_h
-        { type: type, message: message, help_url: help_url, details: details, msg_keys: msg_keys }
+        { type: type, message: message, help_url: help_url, details: details, msg_keys: msg_keys, locale: locale }
       end
 
       # @example in { type: :validation, details: }

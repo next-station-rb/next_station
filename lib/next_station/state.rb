@@ -16,11 +16,17 @@ module NextStation
     attr_reader :step_attempt
     # @return [Symbol, nil] The name of the current step being executed.
     attr_reader :current_step
+    # The locale of the run: `context[:locale]`, then `I18n.locale` with `config.i18n`, then the default
+    # locale (see NextStation::Localization). Messages are built in it, and nested operations inherit it.
+    # @return [Symbol]
+    attr_reader :locale
 
     # @param params [Hash] Initial parameters.
     # @param context [Hash] Shared context (immutable).
+    # @raise [ArgumentError] When the context uses the `:lang` key of NextStation 0.x.
     def initialize(params = {}, context = {}, plugins = [])
       @context = context.dup.freeze
+      @locale = Localization.current(@context)
       @data = { params: unwrap_params(params).dup }
       @step_attempt = 1
       @current_step = nil

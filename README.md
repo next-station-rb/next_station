@@ -10,6 +10,7 @@ NextStation is a lightweight, flexible framework for building service objects (O
 - [Flow Control](#flow-control)
 - [Railway Pattern & Errors](#railway-pattern--errors)
 - [Input Validation (dry-validation)](#input-validation-dry-validation)
+- [Localization](#localization)
 - [Logging and Monitoring](#logging-and-monitoring)
 - [Transactions and after_commit](#transactions-and-after_commit)
 - [Dependency Injection](#dependency-injection)
@@ -180,8 +181,9 @@ Operations return a `NextStation::Result` object (either a `Success` or `Failure
 - `success?`: Boolean indicating if the operation finished successfully.
 - `failure?`: Boolean indicating if the operation failed or was halted.
 - `value`: The data returned by the operation (for `Success`).
-- `error`: A `Result::Error` object containing `type`, `message`, `help_url`, and `details` (`error.to_h` gives
-  them as a Hash).
+- `error`: A `Result::Error` object containing `type`, `message`, `help_url`, `details` and the `locale` of the
+  message (`error.to_h` gives them as a Hash; `error.message(:en)` builds the message in another locale, see
+  [Localization](#localization)).
 
 Results support pattern matching. A `Failure` exposes its `error` and, for shorter patterns, the error's fields:
 
@@ -280,7 +282,7 @@ class CreateUser < NextStation::Operation
   errors do
     error_type :email_taken do
       message en: "Email %{email} is taken"
-      message sp: "El correo %{email} ya existe"
+      message es: "El correo %{email} ya existe"
       help_url "http://example.com/support/email-taken"
     end
   end
@@ -296,7 +298,7 @@ You can also pass an existing `NextStation::Errors` class to `errors`.
 class MyExternalErrors < NextStation::Errors
   error_type :invalid_token do
     message en: "Invalid token"
-    message sp: "Token inválido"
+    message es: "Token inválido"
   end
 end
 
@@ -315,7 +317,7 @@ definitions across multiple operations.
 
 class MySharedErrors < NextStation::Errors
   error_type :not_found do
-    message en: "Resource not found", sp: "Recurso no encontrado"
+    message en: "Resource not found", es: "Recurso no encontrado"
   end
 
   error_type :unauthorized do
@@ -372,7 +374,7 @@ class ChargeInvoice < NextStation::Operation
   errors do
     error_type :upstream_timeout do
       message en: "The payment provider did not answer for invoice %{invoice_id}",
-              sp: "El proveedor de pagos no respondió para la factura %{invoice_id}"
+              es: "El proveedor de pagos no respondió para la factura %{invoice_id}"
     end
   end
 
@@ -395,14 +397,14 @@ end
 
 ### Multi-language Support
 
-You can specify the desired language when calling the operation via the context:
+Pass the locale in the context; the message is built in it:
 
 ```ruby
-result = CreateUser.new.call({ email: "taken@example.com" }, { lang: :sp })
+result = CreateUser.new.call({ email: "taken@example.com" }, { locale: :es })
 result.error.message # => "El correo taken@example.com ya existe"
 ```
 
-If the requested language is not defined, it defaults to `:en`.
+See [Localization](#localization) for the fallback rules, the default locale and I18n.
 
 ## Input Validation (dry-validation)
 
@@ -440,11 +442,13 @@ end
 
 #### External Contract
 
-You can also pass an existing `Dry::Validation::Contract` class.
+You can also pass a contract class. Inherit from `NextStation::Contract` (a `Dry::Validation::Contract`) to get the
+same translated messages as an inline contract; a class that inherits straight from `Dry::Validation::Contract`
+keeps its own messages.
 
 ```ruby
 
-class MyExternalContract < Dry::Validation::Contract
+class MyExternalContract < NextStation::Contract
   params do
     required(:token).filled(:string)
   end
@@ -471,7 +475,7 @@ Validation is NOT automatic. You must explicitly add `step :validation` in your 
 
 - **Failure**: If validation fails, the operation halts immediately and returns a `Result::Failure` with type
   `:validation`.
-- **Details**: `result.error.details` contains the raw error hash from `dry-validation`.
+- **Details**: `result.error.details` contains the error hash from `dry-validation`, in the locale of the call.
 - **Coercion**: On success, `state.params` is updated with the coerced and filtered values from the validation result.
 
 ### Customizing Validation Errors
@@ -484,7 +488,7 @@ class UpdateProfile < NextStation::Operation
   errors do
     error_type :validation do
       message en: "The provided data is invalid: %{errors}",
-              sp: "Los datos son inválidos: %{errors}"
+              es: "Los datos son inválidos: %{errors}"
     end
   end
 
@@ -495,32 +499,22 @@ class UpdateProfile < NextStation::Operation
 end
 ```
 
+`%{errors}` is one readable line, such as `email must be filled; address.city is missing`. It is the only key a
+validation message gets: the params are not available to it, so a message can never echo them (a password, for
+instance) back to the client.
+
 If no custom message is defined, NextStation uses a default message: "One or more parameters are invalid. See validation
 details." (available in English and Spanish).
 
-### Localization
+### Localization of validation messages
 
-NextStation automatically handles localization for validation errors. It defaults to a "slim" approach using the `:yaml` backend, loading translations from its internal configuration.
-For this gem, the locale yml file is located at `lib/next_station/config/errors.yml`.
-
-The `lang` passed in the context (e.g., `call(params, { lang: :sp })`) is automatically respected.
+`result.error.details` comes in the locale of the call. NextStation ships the validation messages in English and
+Spanish (`lib/next_station/config/errors.yml`); with I18n, an app can add languages or override them (see
+[Localization](#localization)).
 
 ```ruby
-class UpdateProfile < NextStation::Operation
-  validate_with do
-    params do
-      required(:name).filled(:string)
-    end
-  end
-
-  process { step :validation }
-end
-
-# Pass the desired language in the context
-result = UpdateProfile.new.call({ name: "" }, { lang: :sp })
-
-# result.error.details will contain the localized messages from dry-validation
-# => { name: ["debe estar lleno"] }
+result = UpdateProfile.new.call({ name: "" }, { locale: :es })
+result.error.details # => { name: ["debe estar lleno"] }
 ```
 
 ### Validation Enforcement
@@ -530,6 +524,84 @@ By default, if you define `validate_with`, the validation is considered enabled.
 - **force_validation!**: Ensures that `step :validation` is present in the `process` block. If missing, calling the
   operation will raise a `NextStation::ValidationError`.
 - **skip_validation!**: Disables the validation check even if `step :validation` is present.
+
+## Localization
+
+Every message NextStation builds (error messages and validation details) is written in the **locale of the call**:
+
+1. `context[:locale]`, as in `call(params, { locale: :es })`;
+2. else `I18n.locale`, when `config.i18n` is on (always with Rails);
+3. else `config.default_locale` (`:en` unless you change it; with I18n, `I18n.default_locale`).
+
+Steps read it as `state.locale`, and nested operations inherit it.
+
+### Fallbacks
+
+For each message, NextStation tries the locale, then its parents (`:"es-MX"`, then `:es`). If none has it, the
+default locale (and its parents) comes next, and `:en`, the language of the built-in messages, last.
+
+To catch a missing translation instead of answering in another language, raise (handy in tests):
+
+```ruby
+NextStation.configure do |config|
+  config.default_locale = :es          # set it before defining operations
+  config.missing_translation = :raise  # :fallback (default) or :raise
+end
+```
+
+With `:raise`, `NextStation::MissingTranslationError` is raised when neither the locale nor its parents have the
+message. A regional locale whose language has it (`:"es-MX"` with `:es`) is not missing.
+
+Every error type needs a message in the default locale, checked when the type is declared. With I18n the check waits
+until the error is built, because its messages may live in the locale files.
+
+### Messages in another locale
+
+The message is built in the locale of the call; give a locale to build it in another one, for instance to log in
+English what the client read in Spanish:
+
+```ruby
+error = CreateUser.new.call({ email: "taken@example.com" }, { locale: :es }).error
+error.message      # => "El correo taken@example.com ya existe"
+error.message(:en) # => "Email taken@example.com is taken"
+error.locale       # => :es
+```
+
+Only the message changes: `details`, and `%{errors}` in a validation message, stay in the locale of the call.
+
+### I18n
+
+With `config.i18n = true` (the Railtie turns it on; `config.next_station.i18n = false` turns it off), NextStation
+uses the i18n gem:
+
+- `I18n.locale` is the locale of a call that gives none, so the `around_action` that sets it per request is enough.
+- Error messages are looked up in the locale files too, before the `message` declared in the operation: first
+  `next_station.errors.<operation>.<type>`, then `next_station.errors.<type>`. `<operation>` is the class name in
+  snake case (`Users::CreateUser` gives `users/create_user`). An error type can then have no `message` at all.
+- Validation messages come from `I18n.load_path`: the gem adds its file first, so the app's files override it, and
+  the app can add languages.
+
+```yaml
+# config/locales/es.yml
+es:
+  next_station:
+    errors:
+      validation: "Revisa los datos enviados"     # every operation
+      users/create_user:
+        email_taken: "Ya existe una cuenta con %{email}"  # only Users::CreateUser
+  next_station_validations:
+    errors:
+      filled?: "es obligatorio"                    # overrides the gem's Spanish message
+```
+
+Templates use `%{key}`, as I18n does, and NextStation fills them itself; a missing key raises
+`NextStation::ErrorMessageError`. I18n's own fallbacks (`config.i18n.fallbacks`) are not used: the rules above
+decide which locale comes next. Outside Rails, enable it before defining operations (and preferably before I18n
+loads its files):
+
+```ruby
+NextStation.configure { |config| config.i18n = true }
+```
 
 ## Logging and Monitoring
 
@@ -763,7 +835,7 @@ end
 
 ## Nested Operations (Operation Composition)
 
-Operations can invoke other operations using the `call_operation` helper. This maintains the Railway pattern, shares context (e.g., `current_user`, `lang`), and handles error propagation automatically.
+Operations can invoke other operations using the `call_operation` helper. This maintains the Railway pattern, shares context (e.g., `current_user`, `locale`), and handles error propagation automatically.
 
 ```ruby
 class SyncUser < NextStation::Operation
@@ -1017,7 +1089,9 @@ Railtie is loaded too. It:
 - re-publishes every event through `ActiveSupport::Notifications` as `operation_start.next_station`,
   `operation_stop.next_station`, `operation_error.next_station`, `step_stop.next_station`, and so on, with
   `config.filter_parameters` applied to the `:params` of the payload, so APMs and error trackers see operations;
-- runs `transaction` blocks and `after_commit` callbacks with ActiveRecord, when the app uses it.
+- runs `transaction` blocks and `after_commit` callbacks with ActiveRecord, when the app uses it;
+- uses Rails I18n: `I18n.locale` picks the language, and `config/locales` can hold error and validation messages
+  (see [I18n](#i18n)).
 
 Each one can be turned off in `config/application.rb` (or an environment file; `config/initializers` is too late for
 these options):
@@ -1026,6 +1100,7 @@ these options):
 config.next_station.rails_logger = false                 # keep NextStation's own logger
 config.next_station.active_support_notifications = false # do not re-publish events
 config.next_station.active_record_transactions = false   # set config.transaction_adapter yourself
+config.next_station.i18n = false                         # ignore I18n; pass context[:locale] yourself
 ```
 
 Anything set with `NextStation.configure` in `config/initializers` runs after the Railtie and wins.

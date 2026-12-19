@@ -31,6 +31,12 @@ module NextStation
 
   # Raised when a `transaction` block cannot run (no adapter) or was rolled back without a Failure.
   class TransactionError < Error; end
+
+  # Raised when a message has no translation to use: none in the locale of the call with
+  # `missing_translation: :raise`, or none in any locale at all.
+  class MissingTranslationError < Error; end
+
+  autoload :Contract, File.expand_path('next_station/contract', __dir__)
 end
 
 require_relative 'next_station/version'

@@ -248,17 +248,14 @@ module NextStation
 
       # Defines a Dry::Validation::Contract to validate the params.
       #
+      # A block builds a {NextStation::Contract}, which uses NextStation's translated messages. A class you pass
+      # keeps its own messages, unless it inherits from {NextStation::Contract}.
       # @param contract_or_block [Class, nil] A Contract class or nil if a block is provided.
       # @yield The block defining the validation rules.
       def validate_with(contract_or_block = nil, &block)
         require 'dry-validation'
         @validation_contract_class = if block_given?
-                                       Class.new(Dry::Validation::Contract) do
-                                         config.messages.backend = :yaml
-                                         config.messages.top_namespace = 'next_station_validations'
-                                         config.messages.load_paths << File.expand_path('../../config/errors.yml', __FILE__)
-                                         instance_eval(&block)
-                                       end
+                                       Class.new(NextStation::Contract) { instance_eval(&block) }
                                      elsif contract_or_block.is_a?(Class) && contract_or_block < Dry::Validation::Contract
                                        contract_or_block
                                      else
