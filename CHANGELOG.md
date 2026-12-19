@@ -36,6 +36,7 @@ below.
 - Optional RuboCop cops: `NextStation/OperationLayout`, `NextStation/RedefinedOperationMacro` and
   `NextStation/PublishLog`.
 - Rails generators: `next_station:install` and `next_station:operation`.
+- Hanami 3: `NextStation::Action` renders results from Hanami actions, as `NextStation::Controller` does in Rails.
 - `NextStation.already_reported?` for error reporting hooks.
 
 ### Fixed

@@ -37,6 +37,8 @@ module NextStation
   class MissingTranslationError < Error; end
 
   autoload :Contract, File.expand_path('next_station/contract', __dir__)
+  # Loads hanami-action, so only on first use (`include NextStation::Action`).
+  autoload :Action, File.expand_path('next_station/action', __dir__)
 
   # Whether an operation already reported this unexpected exception: true in the outer operations it crosses on
   # its way up from a nested one, so an `on_operation_error` hook can send it to an error tracker once.

@@ -10,9 +10,10 @@ group :development, :test do
   gem 'rubocop', '~> 1.93', require: false
 end
 
-# Only for the integration specs. The gem itself never requires Rails nor OpenTelemetry.
+# Only for the integration specs. The gem itself never requires Rails, Hanami nor OpenTelemetry.
 group :test do
   gem 'activerecord', '~> 8.1', require: false
+  gem 'hanami-action', '~> 3.0', require: false
   gem 'opentelemetry-sdk', '~> 1.14', require: false
   gem 'railties', '~> 8.1', require: false
   gem 'sqlite3', '~> 2.10', platforms: :ruby, require: false

@@ -134,6 +134,11 @@ Guidelines:
 
 The core functionality of the gem must remain framework-agnostic.
 
+The same holds for Hanami: `NextStation::Action` (lib/next_station/action.rb) is autoloaded, so
+`require 'next_station'` never loads hanami-action. Hanami builds each action once and freezes it, so its helpers
+take the `response` as an argument and keep no state in the action. Keep it in step with `NextStation::Controller`
+(spec/hanami_integration and spec/rails_integration mirror each other).
+
 ## 6. Code Structure
 
 - Maintain a clear and consistent organization of files and modules.

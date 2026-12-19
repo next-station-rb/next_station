@@ -2,7 +2,7 @@
 
 NextStation is a lightweight, thread-safe framework for building service objects (Operations) in Ruby, in the
 Railway style: a clean DSL for the steps of a business process, explicit `Success` and `Failure` results, localized
-errors, validation with dry-validation, and optional Rails integration.
+errors, validation with dry-validation, and optional Rails and Hanami integration.
 
 ## Index
 
@@ -22,6 +22,7 @@ errors, validation with dry-validation, and optional Rails integration.
 - [Result Value and Shape](#result-value-and-shape)
 - [Configuration](#configuration)
 - [Rails](#rails)
+- [Hanami](#hanami)
 - [RuboCop](#rubocop)
 - [License](#license)
 
@@ -143,8 +144,8 @@ when the value is read.
 
 ### Input params
 
-`call` takes a Hash. Anything else that responds to `to_h` (a Struct, permitted `ActionController::Parameters`) is
-converted first. Only `to_h` is used, so unpermitted Rails params raise `ActionController::UnfilteredParameters`
+`call` takes a Hash. Anything else that responds to `to_h` (a Struct, permitted `ActionController::Parameters`,
+Hanami's `request.params`) is converted first. Only `to_h` is used, so unpermitted Rails params raise `ActionController::UnfilteredParameters`
 before the operation starts (see [Params](#params)).
 
 ## Flow Control
@@ -936,6 +937,94 @@ Users::CreateUser.new.call(params.require(:user).to_unsafe_h)
 
 Use `to_unsafe_h` only with operations that validate with a contract, and read `state.params` only after
 `step :validation`: before it, the params still hold every key the client sent.
+
+## Hanami
+
+NextStation does not depend on Hanami. For now it offers `NextStation::Action`, the Hanami counterpart of
+[Controllers](#controllers), for Hanami 3 (hanami-action 3.0 or newer).
+
+Hanami does not require every gem in the Gemfile, so require NextStation in `config/app.rb`:
+
+```ruby
+require "hanami"
+require "next_station"
+```
+
+Operations go in `app/operations/` as usual and inherit from `NextStation::Operation` (not from the generated
+`app/operation.rb`, which is dry-operation's). Hanami registers them, so actions get them with
+`Deps["operations.users.create_user"]`; they are frozen and keep no state, so the instance an action receives serves all its requests.
+
+### Actions
+
+`NextStation::Action` renders results from a Hanami action. It is loaded on first use, so include it where you want
+it, usually in the base action of the app or a slice. The base action Hanami generates includes
+`Dry::Monads[:result]`, whose `Success` and `Failure` do not match NextStation results: replace that line, or keep it
+above `include NextStation::Action` (the module included last wins).
+
+```ruby
+# app/action.rb
+module Bookshelf
+  class Action < Hanami::Action
+    include NextStation::Action # instead of Dry::Monads[:result]
+
+    # Error types to HTTP statuses. Subclasses inherit them and can add more.
+    error_status not_found: :not_found
+    # Types without a mapping (and :validation) answer 422. Change it with:
+    # default_error_status :bad_request
+  end
+end
+
+# app/actions/users/create.rb
+module Bookshelf
+  module Actions
+    module Users
+      class Create < Bookshelf::Action
+        include Deps["operations.users.create_user"]
+
+        config.formats.accept :json # so Hanami parses JSON bodies into request.params
+        error_status email_taken: :conflict
+
+        def handle(request, response)
+          render_result response, create_user.call(request.params[:user]), status: :created
+        end
+      end
+    end
+  end
+end
+```
+
+Hanami builds each action once and shares it between requests, so the helpers keep nothing in the action: they take
+the `response` of `#handle` as their first argument. Otherwise they work as in Rails:
+
+- A `Success` renders its value as JSON with `status` (`:ok` by default), or only the status when the value is nil.
+  A value that converts to a Hash (`to_hash`, as a Dry::Struct does) is rendered as that Hash; the block serializes
+  anything else: `render_result(response, result) { |user| UserSerializer.new(user).to_h }`.
+- A `Failure` renders `{ "error": { "type", "message", "details", "help_url" } }` with the status mapped to its type.
+  `msg_keys` are never rendered: they may carry params.
+- Statuses are Hanami's (`Hanami::Http::Status`), so `:unprocessable_entity` and `:unprocessable_content` both mean
+  422. An unknown one raises `ArgumentError` when the class is defined.
+- Override the private `render_success(response, value, status)`, `render_failure(response, error)` or
+  `error_body(error)` to change the format (a view for HTML, JSON:API errors). `error_status_for(error)` gives the
+  mapped status.
+
+The module also brings `Success` and `Failure` into the action's constant lookup:
+
+```ruby
+def handle(request, response)
+  case create_user.call(request.params[:user])
+  in Success(value:)
+    response.redirect_to "/users/#{value[:id]}"
+  in Failure(type: :validation, details:)
+    response.status = :unprocessable_content
+    response.render view, errors: details
+  in Failure(error:)
+    render_failure(response, error)
+  end
+end
+```
+
+Let the operation's contract validate the params: it drops every key it does not declare, so the action needs no
+`params` block of its own.
 
 ## RuboCop
 
