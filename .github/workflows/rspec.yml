@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ruby: [ "4.0", "head" ]
+        ruby: [ "4.0", "head", "jruby-10.1" ]
 
     steps:
     - uses: actions/checkout@v4

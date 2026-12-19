@@ -2,7 +2,7 @@
 
 ## 1.0.0
 
-Requires Ruby 4.0 or newer. This release breaks the 0.x API in several places; the README describes every feature
+Requires Ruby 4.0 or newer (CRuby, or JRuby 10.1 or newer). This release breaks the 0.x API in several places; the README describes every feature
 below.
 
 ### Breaking changes
@@ -28,6 +28,7 @@ below.
 - Rails integration: Railtie, `NextStation::Controller`, ActiveSupport::Notifications bridge, logging through
   `Rails.logger`.
 - Pattern matching on `Result`.
+- JRuby 10.1 in the CI matrix; the ActiveRecord specs use the JDBC sqlite adapter there.
 - `call_operation` options: `deps:`, `on_failure:`, and `with_params:` as an optional Hash or lambda.
 - `call_id`, `parent_call_id`, `root_call_id` and `depth` in events and JSON log lines, to link nested calls.
 - OpenTelemetry: log lines carry the current `trace_id` and `span_id` whatever the gem load order, and

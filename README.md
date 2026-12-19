@@ -27,7 +27,7 @@ errors, validation with dry-validation, and optional Rails integration.
 
 ## Installation
 
-NextStation needs Ruby 4.0 or newer. Add this line to your application's Gemfile and run `bundle install`:
+NextStation needs Ruby 4.0 or newer; it runs on CRuby and on JRuby 10.1 or newer. Add this line to your application's Gemfile and run `bundle install`:
 
 ```ruby
 gem 'next_station'

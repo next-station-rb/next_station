@@ -15,5 +15,7 @@ group :test do
   gem 'activerecord', '~> 8.1', require: false
   gem 'opentelemetry-sdk', '~> 1.14', require: false
   gem 'railties', '~> 8.1', require: false
-  gem 'sqlite3', '~> 2.10', require: false
+  gem 'sqlite3', '~> 2.10', platforms: :ruby, require: false
+  # sqlite3 is a C extension; JRuby uses the JDBC adapter (its Rails 8.1 line is a prerelease).
+  gem 'activerecord-jdbcsqlite3-adapter', '~> 81.0.pre1', platforms: :jruby, require: false
 end

@@ -165,6 +165,8 @@ When targeting JRuby compatibility and performance:
 - Be mindful of object churn in hot paths.
 - Avoid relying on MRI-specific behavior or undocumented internals.
 - Ensure all code is compatible with JRuby’s threading and concurrency model.
+- The CI runs the suite on JRuby 10.1 too. A test dependency that is a C extension needs a JRuby alternative in the
+  Gemfile (`platforms: :jruby`), and the spec must load it instead of skipping itself.
 
 ## 8. Documentation Consistency
 

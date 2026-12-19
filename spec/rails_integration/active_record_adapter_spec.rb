@@ -4,7 +4,8 @@ require 'spec_helper'
 
 begin
   require 'active_record'
-  require 'sqlite3'
+  # sqlite3 is a C extension; on JRuby the JDBC adapter provides the 'sqlite3' adapter.
+  require RUBY_ENGINE == 'jruby' ? 'activerecord-jdbcsqlite3-adapter' : 'sqlite3'
   require 'next_station/transactions/active_record_adapter'
   ACTIVE_RECORD_AVAILABLE = true
 rescue LoadError
