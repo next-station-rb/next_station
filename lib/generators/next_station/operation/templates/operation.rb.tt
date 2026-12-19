@@ -1,3 +1,3 @@
 # frozen_string_literal: true
 
-<%= nested_definition('_operation_class.rb.erb') -%>
+<%= nested_definition(:operation_class) -%>

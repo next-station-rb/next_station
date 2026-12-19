@@ -38,6 +38,7 @@ below.
 - Optional RuboCop cops: `NextStation/OperationLayout`, `NextStation/RedefinedOperationMacro` and
   `NextStation/PublishLog`.
 - Rails generators: `next_station:install` and `next_station:operation`.
+- Hanami generators: `hanami next_station install` and `hanami next_station operation` (slices included).
 - Hanami 3: `NextStation::Action` renders results from Hanami actions, as `NextStation::Controller` does in Rails.
 - Hanami 3 integration (`NextStation::HanamiExtension`): each operation takes the i18n and the database of its slice;
   the app's environment and logger are used unless configured. Error and validation messages can live in each

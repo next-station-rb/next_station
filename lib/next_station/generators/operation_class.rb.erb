@@ -1,5 +1,5 @@
 # Describe here the business process this operation runs.
-class <%= class_name.demodulize %> < <%= parent_class %>
+class <%= class_name.split('::').last %> < <%= parent_class %>
 <% unless params.empty? -%>
   validate_with do
     params do

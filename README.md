@@ -985,15 +985,17 @@ Use `to_unsafe_h` only with operations that validate with a contract, and read `
 NextStation does not depend on Hanami. With Hanami 3 it configures each operation for the slice it lives in, as
 Hanami does with its own operations, actions and views, and offers `NextStation::Action` for the actions.
 
-Hanami does not require every gem in the Gemfile, so require NextStation in `config/app.rb`, after Hanami:
+Hanami does not require every gem in the Gemfile, so require NextStation in `config/app.rb`, after Hanami (the
+[install command](#generators-1) does it for you):
 
 ```ruby
 require "hanami"
 require "next_station"
 ```
 
-Operations go in `app/operations/` (or a slice's) and inherit from `NextStation::Operation`, not from the generated
-`app/operation.rb`, which is dry-operation's. Hanami registers them, so actions get them with
+Operations go in `app/operations/` (or a slice's) and inherit from `NextStation::Operation` (or a base class of
+yours, such as the one the install command writes), not from the generated `app/operation.rb`, which is
+dry-operation's. Hanami registers them, so actions get them with
 `Deps["operations.users.create_user"]`; they are frozen and keep no state, so the instance an action receives serves
 all its requests.
 
@@ -1041,6 +1043,36 @@ NextStation::HanamiExtension.config.logger = false       # keep NextStation's ow
 NextStation::HanamiExtension.config.i18n = false         # ignore the slice i18n; pass context[:locale] yourself
 NextStation::HanamiExtension.config.transactions = false # set transaction_adapter yourself
 ```
+
+### Generators
+
+The `hanami` CLI loads the gems of the Gemfile's `:cli` group, so add NextStation to it to get its commands:
+
+```ruby
+gem "next_station", group: [:default, :cli]
+```
+
+```bash
+bundle exec hanami next_station install
+```
+
+It requires NextStation in `config/app.rb`, writes `app/next_station_operation.rb` (`Bookshelf::NextStationOperation`,
+the parent of the app's operations; Hanami's `app/operation.rb` is left to dry-operation), includes
+`NextStation::Action` in `app/action.rb` below `Dry::Monads[:result]`, and enables the [RuboCop](#rubocop) cops in
+`.rubocop.yml`. Running it again changes nothing; `--skip-action` and `--skip-rubocop` leave those files alone, and
+`--slice=admin` writes only `slices/admin/next_station_operation.rb` (`Admin::NextStationOperation`, under the app's).
+
+```bash
+bundle exec hanami next_station operation operations.users.create_user email:string age:integer \
+  --steps=find_account,create_user
+```
+
+As `hanami generate operation`, the key is relative to `app/` (or the slice, with `--slice=admin`). It creates
+`app/operations/users/create_user.rb` (`Bookshelf::Operations::Users::CreateUser`, in the order the cops expect, under
+the slice's or the app's `NextStationOperation`) and its spec, `spec/operations/users/create_user_spec.rb`
+(`spec/slices/admin/...` for a slice), as hanami-rspec lays them out. Params, `--steps` and `--transaction` work as in
+the [Rails generator](#generators); `--parent` picks another parent class, `--skip-tests` skips the spec and
+`--force` overwrites existing files.
 
 ### Actions
 

@@ -1,0 +1,212 @@
+# frozen_string_literal: true
+
+require 'hanami/cli'
+require_relative 'generators'
+
+module NextStation
+  # `hanami next_station install` and `hanami next_station operation`, loaded when the `hanami` CLI runs inside an
+  # app and NextStation is in the `:cli` group of the Gemfile (the CLI requires that group only):
+  #
+  #   gem "next_station", group: [:default, :cli]
+  #
+  # Files are written through the CLI's own file system, so it reports each one as Hanami's generators do.
+  # @api private
+  module HanamiCLI
+    # A bad argument: the `hanami` executable prints the message and exits with status 1.
+    class Error < ::Hanami::CLI::Error; end
+
+    # The base operation of the app or of a slice, as `hanami next_station install` writes it.
+    BASE_FILE = 'next_station_operation.rb'
+
+    # What both commands need: the app's or the slice's root and namespace.
+    module Paths
+      private
+
+      # @return [Array(String, String)] The directory of the code and the namespace module.
+      def target(slice)
+        return ['app', app.namespace.name] unless slice
+
+        slice = inflector.underscore(slice)
+        root = fs.join('slices', slice)
+        raise Error, "There is no slice #{slice} (no #{root} directory)" unless fs.directory?(root)
+
+        [root, inflector.camelize(slice)]
+      end
+
+      def app_base_class
+        "#{app.namespace.name}::NextStationOperation" if fs.exist?(fs.join('app', BASE_FILE))
+      end
+    end
+
+    # `hanami next_station install`: requires NextStation in config/app.rb, writes the base operation, includes
+    # NextStation::Action in the base action, and enables the cops in .rubocop.yml.
+    class Install < ::Hanami::CLI::Commands::App::Command
+      include Paths
+
+      desc 'Set up NextStation in the app, or the base operation of a slice'
+
+      option :slice, required: false, desc: 'Write the base operation of this slice only'
+      option :skip_action, type: :flag, default: false, desc: 'Leave app/action.rb as it is'
+      option :skip_rubocop, type: :flag, default: false, desc: 'Leave .rubocop.yml as it is'
+
+      example [
+        '                (app/next_station_operation.rb, config/app.rb, app/action.rb, .rubocop.yml)',
+        '--slice=admin   (slices/admin/next_station_operation.rb)'
+      ]
+
+      def call(slice: nil, skip_action: false, skip_rubocop: false, **)
+        root, namespace = target(slice)
+        if slice
+          create_base(root, namespace, app_base_class || 'NextStation::Operation')
+          return
+        end
+
+        require_in_app_config
+        create_base(root, namespace, 'NextStation::Operation')
+        include_action unless skip_action
+        enable_cops unless skip_rubocop
+      end
+
+      private
+
+      def require_in_app_config
+        path = fs.join('config', 'app.rb')
+        content = fs.read(path)
+        return skipped(path, 'already requires next_station') if content.match?(/^\s*require ["']next_station["']/)
+
+        # Hanami does not Bundler.require the app's gems: the operations need it before they load.
+        updated = content.sub(/^\s*require ["']hanami["'].*\n/) { |line| "#{line}require \"next_station\"\n" }
+        updated = "require \"next_station\"\n#{content}" if updated == content
+        fs.write(path, updated)
+      end
+
+      def create_base(root, namespace, parent)
+        path = fs.join(root, BASE_FILE)
+        return skipped(path, 'already exists') if fs.exist?(path)
+
+        fs.write(path, <<~RUBY)
+          # auto_register: false
+          # frozen_string_literal: true
+
+          #{Generators.nest(<<~CLASS, [namespace]).chomp}
+            # The parent of the operations: plugins, dependencies, errors and rescue_from shared by all of them.
+            class NextStationOperation < #{parent}
+            end
+          CLASS
+        RUBY
+      end
+
+      # NextStation::Action goes after `include Dry::Monads[:result]`, which `hanami new` writes: included later,
+      # its Success and Failure would shadow NextStation's in the actions' pattern matching.
+      def include_action
+        path = fs.join('app', 'action.rb')
+        return skipped(path, 'not found') unless fs.exist?(path)
+
+        content = fs.read(path)
+        return skipped(path, 'already includes NextStation::Action') if content.include?('NextStation::Action')
+
+        anchor = content.match(/^([ \t]*)include Dry::Monads\[[^\]]*\]\n/) ||
+                 content.match(/^([ \t]*)class Action\b.*\n/)
+        return skipped(path, 'has no Action class; include NextStation::Action by hand') unless anchor
+
+        indent = anchor[0].start_with?("#{anchor[1]}class") ? "#{anchor[1]}  " : anchor[1]
+        fs.write(path, content.sub(anchor[0]) { "#{anchor[0]}#{indent}include NextStation::Action\n" })
+      end
+
+      def enable_cops
+        path = '.rubocop.yml'
+        return skipped(path, 'not found, so the NextStation cops were not enabled') unless fs.exist?(path)
+
+        status, content = Generators.enable_cops(fs.read(path))
+        case status
+        when :present then skipped(path, 'already enables the NextStation cops')
+        when :inline then skipped(path, Generators::INLINE_PLUGINS_HINT)
+        else fs.write(path, content)
+        end
+      end
+
+      def skipped(path, reason)
+        out.puts "Skipped #{path}: #{reason}"
+      end
+    end
+
+    # `hanami next_station operation`: an operation in the order the NextStation/OperationLayout cop expects, and
+    # its spec under spec/ (spec/slices/NAME/ for a slice), as hanami-rspec lays them out.
+    class Operation < ::Hanami::CLI::Commands::App::Command
+      include Paths
+
+      SPEC_TEMPLATE = File.expand_path('hanami_cli/operation_spec.rb.erb', __dir__)
+
+      desc 'Generate a NextStation operation'
+
+      argument :name, required: true, desc: 'Operation key, relative to app/ or to the slice (operations.users.add)'
+      argument :params, type: :array, required: false, desc: 'Contract params: name[:type] (string by default)'
+
+      option :slice, required: false, desc: 'Slice name'
+      option :steps, type: :array, required: false, desc: 'Step names, in order (default: the operation name)'
+      option :transaction, type: :flag, default: false, desc: 'Run the steps in a transaction block'
+      option :parent, required: false, desc: 'Parent class (default: the slice or app NextStationOperation)'
+      option :skip_tests, type: :flag, default: false, desc: 'Do not create a spec'
+      option :force, type: :flag, default: false, desc: 'Overwrite existing files'
+
+      example [
+        'operations.users.create_user email:string age:integer --steps=find_account,create_user',
+        'operations.bans.ban_user user_id:integer --slice=admin --transaction'
+      ]
+
+      # rubocop:disable Metrics/ParameterLists -- the command's options
+      def call(name:, params: [], slice: nil, steps: nil, transaction: false, parent: nil, skip_tests: false,
+               force: false, **)
+        # rubocop:enable Metrics/ParameterLists
+        @root, namespace = target(slice)
+        @key = name.split(%r{[./]}).map { |part| inflector.underscore(part) }
+        @modules = [namespace, *@key[0...-1].map { |part| inflector.camelize(part) }]
+        @params = Generators.parse_params(params)
+        @steps = steps.nil? || steps.empty? ? [@key.last] : steps.map(&:to_s)
+        Generators.check_steps!(@steps, named_after_operation: steps.nil? || steps.empty?)
+        @transaction = transaction
+        @parent = parent || slice_base_class(slice, namespace) || app_base_class || 'NextStation::Operation'
+
+        write(fs.join(@root, *@key[0...-1], "#{@key.last}.rb"), operation_source, force)
+        write(spec_path(slice), Generators.render(SPEC_TEMPLATE, binding), force) unless skip_tests
+      rescue Generators::Error => e
+        raise Error, e.message
+      end
+
+      private
+
+      attr_reader :params
+
+      # Used by the templates.
+      def class_name = [*@modules, inflector.camelize(@key.last)].join('::')
+      def parent_class = @parent
+      def step_names = @steps
+      def transaction? = @transaction
+      def sample_params = Generators.sample_params(params)
+
+      def slice_base_class(slice, namespace)
+        "#{namespace}::NextStationOperation" if slice && fs.exist?(fs.join(@root, BASE_FILE))
+      end
+
+      def operation_source
+        "# frozen_string_literal: true\n\n#{Generators.nest(Generators.operation_class(binding), @modules)}"
+      end
+
+      def spec_path(slice)
+        base = slice ? fs.join('spec', 'slices', inflector.underscore(slice)) : 'spec'
+        fs.join(base, *@key[0...-1], "#{@key.last}_spec.rb")
+      end
+
+      def write(path, content, force)
+        raise Error, "#{path} already exists (use --force to overwrite it)" if fs.exist?(path) && !force
+
+        fs.write(path, content)
+      end
+    end
+
+    if ::Hanami::CLI.within_hanami_app?
+      ::Hanami::CLI.register 'next_station install', Install
+      ::Hanami::CLI.register 'next_station operation', Operation
+    end
+  end
+end

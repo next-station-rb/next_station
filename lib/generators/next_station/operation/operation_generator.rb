@@ -1,32 +1,13 @@
 # frozen_string_literal: true
 
-require 'erb'
 require 'rails/generators/named_base'
+require 'next_station/generators'
 
 module NextStation
   module Generators
     # `rails generate next_station:operation`: an operation in app/operations, in the order the
     # NextStation/OperationLayout cop expects, with its spec or test.
     class OperationGenerator < Rails::Generators::NamedBase
-      # A param of the generated contract: its name, its dry-schema type and a valid sample for the spec.
-      Param = Struct.new(:name, :dry_type, :sample)
-
-      # Generator types, as in `rails generate model`, to their dry-schema type and a sample value.
-      TYPES = {
-        'string' => [:string, "'text'"],
-        'text' => [:string, "'text'"],
-        'integer' => [:integer, '1'],
-        'float' => [:float, '1.5'],
-        'decimal' => [:decimal, "'9.99'"],
-        'boolean' => [:bool, 'true'],
-        'date' => [:date, "'2026-01-01'"],
-        'datetime' => [:date_time, "'2026-01-01T10:00:00Z'"],
-        'time' => [:time, "'2026-01-01T10:00:00Z'"],
-        'array' => [:array, "['value']"],
-        'hash' => [:hash, "{ key: 'value' }"]
-      }.freeze
-      IDENTIFIER = /\A[a-z_][a-z0-9_]*\z/
-
       source_root File.expand_path('templates', __dir__)
 
       argument :param_specs, type: :array, default: [], banner: 'param[:type] param[:type]'
@@ -44,18 +25,9 @@ module NextStation
       # Runs first, so a bad argument creates no file.
       def check_arguments
         params
-        invalid = step_names.grep_v(IDENTIFIER)
-        raise Thor::Error, "Invalid step names: #{invalid.join(', ')}" unless invalid.empty?
-
-        clashing = step_names.select { |step| reserved?(step) }
-        return if clashing.empty?
-
-        hint = if options[:steps].empty?
-                 'The step is named after the operation: name it with --steps.'
-               else
-                 'Pick other names.'
-               end
-        raise Thor::Error, "Step names clash with methods of NextStation::Operation: #{clashing.join(', ')}. #{hint}"
+        NextStation::Generators.check_steps!(step_names, named_after_operation: options[:steps].empty?)
+      rescue NextStation::Generators::Error => e
+        raise Thor::Error, e.message
       end
 
       def create_operation
@@ -74,26 +46,13 @@ module NextStation
 
       private
 
-      # @return [Array<Param>]
+      # @return [Array<NextStation::Generators::Param>]
       def params
-        @params ||= param_specs.map do |attribute|
-          name, type = attribute.split(':', 2)
-          type ||= 'string'
-          raise Thor::Error, "Invalid param name: #{name}" unless name.match?(IDENTIFIER)
-
-          dry_type, sample = TYPES.fetch(type.downcase) do
-            raise Thor::Error, "Unknown type #{type} for #{name}. Use one of: #{TYPES.keys.join(', ')}"
-          end
-          Param.new(name, dry_type, sample)
-        end
+        @params ||= NextStation::Generators.parse_params(param_specs)
       end
 
       def step_names
         @step_names ||= options[:steps].empty? ? [file_name] : options[:steps].map(&:to_s)
-      end
-
-      def reserved?(name)
-        NextStation::Operation.method_defined?(name) || NextStation::Operation.private_method_defined?(name)
       end
 
       def parent_class
@@ -114,23 +73,19 @@ module NextStation
         File.directory?(File.join(destination_root, 'spec')) ? 'rspec' : 'test_unit'
       end
 
-      # `{ email: 'text', age: 1 }`, valid for the generated contract.
       def sample_params
-        return '{}' if params.empty?
-
-        "{ #{params.map { |param| "#{param.name}: #{param.sample}" }.join(', ')} }"
+        NextStation::Generators.sample_params(params)
       end
 
-      # A class definition from a partial template, nested in a module per namespace (`Users::CreateUser` in
-      # `module Users`), as RuboCop's Style/ClassAndModuleChildren expects.
+      # A class definition from a template, nested in a module per namespace (`Users::CreateUser` in
+      # `module Users`).
       def nested_definition(partial)
-        source = File.read(File.join(self.class.source_root, partial))
-        definition = ERB.new(source, trim_mode: '-').result(binding)
-        modules = class_path.map(&:camelize)
-        indented = definition.gsub(/^(?=.)/, '  ' * modules.size)
-        opening = modules.each_with_index.map { |name, depth| "#{'  ' * depth}module #{name}\n" }.join
-        closing = modules.each_index.to_a.reverse.map { |depth| "#{'  ' * depth}end\n" }.join
-        "#{opening}#{indented}#{closing}"
+        definition = if partial == :operation_class
+                       NextStation::Generators.operation_class(binding)
+                     else
+                       NextStation::Generators.render(File.join(self.class.source_root, partial), binding)
+                     end
+        NextStation::Generators.nest(definition, class_path.map(&:camelize))
       end
     end
   end

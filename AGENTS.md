@@ -103,8 +103,10 @@ NextStation/PublishLog:
   `config/rubocop.yml`, and to `Macros` of `NextStation/RedefinedOperationMacro` if a second call replaces the
   first. Keep the RuboCop section of the README in sync.
 - Operation examples in the README and the guides must follow the expected order, and log with `publish_log`.
-- So must the operations the Rails generators create (`lib/generators/next_station/`):
-  `spec/rails_integration/generators_spec.rb` runs RuboCop with the NextStation cops on them.
+- So must the operations the Rails generators create (`lib/generators/next_station/`) and the Hanami commands
+  (`lib/next_station/hanami_cli.rb`): `spec/rails_integration/generators_spec.rb` and
+  `spec/hanami_integration/generators_spec.rb` run RuboCop with the NextStation cops on them. Both share the operation
+  template and the argument checks in `lib/next_station/generators.rb`.
 
 ## 4. Thread Safety
 

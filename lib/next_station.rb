@@ -64,3 +64,5 @@ require_relative 'next_station/operation'
 
 require_relative 'next_station/railtie' if defined?(::Rails::Railtie)
 require_relative 'next_station/hanami_extension' if defined?(::Hanami::App)
+# The `hanami` CLI requires the gems of the :cli group: the generators are registered then (see HanamiCLI).
+require_relative 'next_station/hanami_cli' if defined?(::Hanami::CLI)
