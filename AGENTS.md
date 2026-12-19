@@ -59,6 +59,43 @@ In such cases:
 - The decision must be deliberate and justified.
 - Prefer disabling rules locally (`# rubocop:disable`) rather than globally.
 
+### NextStation cops
+
+The gem ships optional cops for the apps that use it (`NextStation/OperationLayout` and
+`NextStation/RedefinedOperationMacro`). An app enables them in its `.rubocop.yml`:
+
+```yaml
+plugins:
+  - next_station:
+      require_path: rubocop/next_station
+
+NextStation/OperationLayout:
+  BaseClasses:
+    - NextStation::Operation
+    - ApplicationOperation
+  ExpectedOrder:
+    - plugins       # plugin
+    - dependencies  # depends
+    - validation    # validate_with, force_validation!, skip_validation!
+    - errors        # errors
+    - rescues       # rescue_from
+    - process       # process, step, branch
+    - callbacks     # after_commit
+    - result        # result_at, result_schema, enforce_result_schema, disable_result_schema
+
+NextStation/RedefinedOperationMacro:
+  BaseClasses:
+    - NextStation::Operation
+    - ApplicationOperation
+```
+
+- The cops live in `lib/rubocop/` and their defaults in `config/rubocop.yml`. `require 'next_station'` must never
+  load them, and RuboCop must not become a runtime dependency.
+- When you add or rename a class level macro of `NextStation::Operation`, add it to a group in
+  `config/rubocop.yml`, and to `Macros` of `NextStation/RedefinedOperationMacro` if a second call replaces the
+  first. Keep the RuboCop section of the README in sync.
+- Operation examples in the README and the guides must follow the expected order.
+
 ## 4. Thread Safety
 
 The gem must be thread-safe by default, considering usage in concurrent environments.
