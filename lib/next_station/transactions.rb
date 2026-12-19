@@ -11,9 +11,13 @@ module NextStation
   # - `after_commit { ... }`: runs the block once the outermost transaction commits; at once when none is open;
   #   never if it rolls back.
   #
-  # With Rails, the Railtie sets {Transactions::ActiveRecordAdapter}.
+  # The adapter is the operation's own (`self.transaction_adapter = ...` in the class), else
+  # `config.transaction_adapter`. With Rails, the Railtie sets {Transactions::ActiveRecordAdapter}; with Hanami,
+  # each operation gets a {Transactions::SequelAdapter} on the database of its slice.
   # @api private
   module Transactions
+    autoload :SequelAdapter, File.expand_path('transactions/sequel_adapter', __dir__)
+
     module_function
 
     # @param operation_class [Class]
@@ -38,7 +42,7 @@ module NextStation
     # @return [#transaction, #after_commit]
     # @raise [TransactionError] When no adapter is configured.
     def adapter!(operation_class)
-      NextStation.config.transaction_adapter ||
+      operation_class.transaction_adapter ||
         raise(TransactionError, "#{operation_class.name || 'An operation'} uses `transaction`, but " \
                                 'NextStation.config.transaction_adapter is not set')
     end
@@ -58,7 +62,7 @@ module NextStation
         raise TransactionError, "error! was called in an after_commit callback of #{operation.class.name || 'an ' \
                                 'operation'}: the result is already returned, so it cannot become a Failure"
       end
-      adapter = NextStation.config.transaction_adapter
+      adapter = operation.class.transaction_adapter
       adapter ? adapter.after_commit(&run) : run.call
     end
   end

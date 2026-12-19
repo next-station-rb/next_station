@@ -139,6 +139,12 @@ The same holds for Hanami: `NextStation::Action` (lib/next_station/action.rb) is
 take the `response` as an argument and keep no state in the action. Keep it in step with `NextStation::Controller`
 (spec/hanami_integration and spec/rails_integration mirror each other).
 
+`NextStation::HanamiExtension` (lib/next_station/hanami_extension.rb) is the Hanami counterpart of the Railtie. It
+configures each operation for its slice when the class is first subclassed there (as Hanami's SliceConfigurable
+does), through per class settings of the core (`transaction_adapter`, `i18n_backend`), never through global state
+that would mix slices. It resolves slice components lazily (in lambdas or on each call), so loading an operation
+never starts a provider. spec/hanami_integration/boot_app.rb checks it in a real Hanami app, in its own process.
+
 ## 6. Code Structure
 
 - Maintain a clear and consistent organization of files and modules.

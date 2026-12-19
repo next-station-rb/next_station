@@ -61,11 +61,13 @@ module NextStation
         @help_url = url
       end
 
-      # Checks that the error can always be told: it needs a message in the default locale. With `config.i18n`
-      # the check waits until the error is built, because its messages may live in the app's locale files.
+      # Checks that the error can always be told: it needs a message in the default locale. With an i18n backend
+      # (`config.i18n`, or the operation's own) the check waits until the error is built, because its messages may
+      # live in the app's locale files.
+      # @param deferred [Boolean] Whether an i18n backend may hold the messages.
       # @raise [NextStation::MissingTranslationError]
-      def validate!
-        return if Localization.i18n?
+      def validate!(deferred: Localization.i18n?)
+        return if deferred
 
         default = Localization.default_locale
         return if @messages.key?(default)
@@ -81,12 +83,13 @@ module NextStation
       # @param msg_keys [Hash]
       # @param scopes [Array<String>] Key segments of the operation and of its ancestors, the most specific
       #   first (see {NextStation::Localization.scopes_for}).
+      # @param backend [#template, nil] The operation's i18n backend (see NextStation::Localization).
       # @return [String]
       # @raise [NextStation::ErrorMessageError] When the template names a key that `msg_keys` lacks.
       # @raise [NextStation::MissingTranslationError] When no locale has a message for it.
-      def resolve_message(locale, msg_keys, scopes: [])
-        found = Localization.find(locale.to_sym, "error type #{@type.inspect}") do |candidate|
-          template = template_for(candidate, scopes)
+      def resolve_message(locale, msg_keys, scopes: [], backend: Localization.default_backend)
+        found = Localization.find(locale.to_sym, "error type #{@type.inspect}", backend) do |candidate|
+          template = template_for(candidate, scopes, backend)
           [candidate, template] if template
         end
         unless found
@@ -99,10 +102,10 @@ module NextStation
 
       private
 
-      def template_for(locale, scopes)
+      def template_for(locale, scopes, backend)
         keys = scopes.map { |scope| "#{Localization::ERRORS_NAMESPACE}.#{scope}.#{@type}" }
         keys << "#{Localization::ERRORS_NAMESPACE}.#{@type}"
-        Localization.i18n_template(keys, locale) || @messages[locale]
+        Localization.i18n_template(keys, locale, backend) || @messages[locale]
       end
 
       def interpolate(locale, template, msg_keys)
@@ -128,8 +131,10 @@ module NextStation
       attr_reader :definitions
 
       # Initializes a new ErrorsDSL.
-      def initialize
+      # @param deferred [Boolean] See {ErrorDefinition#validate!}.
+      def initialize(deferred: Localization.i18n?)
         @definitions = {}
+        @deferred = deferred
       end
 
       # Defines a new error type.
@@ -138,7 +143,7 @@ module NextStation
       def error_type(type, &block)
         definition = ErrorDefinition.new(type)
         definition.instance_eval(&block) if block_given?
-        definition.validate!
+        definition.validate!(deferred: @deferred)
         @definitions[type] = definition
       end
     end

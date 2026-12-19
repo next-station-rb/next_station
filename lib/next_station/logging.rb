@@ -14,6 +14,10 @@ module NextStation
     # Logger formatter that writes the message as is: for a logger whose only content is NextStation lines.
     PLAIN_FORMATTER = proc { |_severity, _time, _progname, message| "#{message}\n" }
 
+    # Origin field => entry key.
+    ORIGIN_KEYS = { operation: :operation, event: :event_kind, step_name: :step_name, step_attempt: :step_attempt,
+                    call_id: :call_id, parent_call_id: :parent_call_id }.freeze
+
     # Initializes the default logging subscribers.
     # @param monitor [Dry::Monitor::Notifications] The monitor to subscribe to.
     # @return [void]
@@ -49,6 +53,28 @@ module NextStation
       return entry if logger.respond_to?(:formatter) && nextstation_formatter?(logger.formatter)
 
       formatter.call(level.to_s.upcase, Time.now, nil, entry).chomp
+    end
+
+    # The fields of an entry for a structured logger (see `config.structured_logging`): the same ones the Json
+    # formatter writes, with the origin keys at the top level. The params are never among them.
+    # @param entry [Hash]
+    # @return [Hash{Symbol => Object}]
+    def self.structured_fields(entry)
+      fields = origin(entry) || {}
+      payload = entry[:payload]
+      fields[:payload] = payload if payload && !payload.empty?
+      fields.merge!(Tracing.current_ids)
+    end
+
+    # Where an entry comes from (operation, event, step, call ids), or nil when it says nothing about it.
+    # @param entry [Hash]
+    # @return [Hash{Symbol => Object}, nil]
+    def self.origin(entry)
+      origin = ORIGIN_KEYS.each_with_object({}) do |(key, source), found|
+        value = entry[source]
+        found[key] = value if value
+      end
+      origin.empty? ? nil : origin
     end
 
     def self.nextstation_formatter?(formatter)

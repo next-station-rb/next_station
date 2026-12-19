@@ -69,7 +69,8 @@ module NextStation
         start_time = Process.clock_gettime(Process::CLOCK_MONOTONIC)
         Lifecycle.enforce_validation_step!(self.class)
 
-        state = State.new(params, context, self.class.loaded_plugins)
+        state = State.new(params, context, self.class.loaded_plugins,
+                          i18n_backend: Localization.backend_for(self.class))
         Lifecycle.notify_plugins(self, :on_operation_start, state)
 
         rescued = nil

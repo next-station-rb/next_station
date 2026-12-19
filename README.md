@@ -351,8 +351,9 @@ validation message gets, so a message can never echo the params (a password, for
 Every message NextStation builds (error messages and validation details) is written in the **locale of the call**:
 
 1. `context[:locale]`, as in `call(params, { locale: :es })`;
-2. else `I18n.locale`, when `config.i18n` is on (always with Rails);
-3. else `config.default_locale` (`:en`, or `I18n.default_locale` with I18n).
+2. else `I18n.locale`, when `config.i18n` is on (always with Rails), or the current locale of the slice's i18n
+   with Hanami (see [Slices](#slices));
+3. else `config.default_locale` (`:en`, or the default locale of I18n or of the slice's i18n).
 
 Steps read it as `state.locale`, and nested operations inherit it.
 
@@ -419,6 +420,9 @@ NextStation fills the templates itself, so a missing key still raises `NextStati
 fallbacks (`config.i18n.fallbacks`) are not used: the rules above decide which locale comes next. Outside Rails,
 enable it before defining operations, and preferably before I18n loads its files.
 
+With Hanami, leave `config.i18n` off: each slice's own i18n component plays this role for error messages (see
+[Slices](#slices)).
+
 ## Transactions and after_commit
 
 An operation owns its transaction: it decides which steps are atomic, and its caller does not have to know.
@@ -472,9 +476,23 @@ NextStation.configure do |config|
 end
 ```
 
-Any object with `transaction { ... }` and `after_commit { ... }` works (Sequel or ROM, for instance). `transaction`
-without an adapter raises `NextStation::TransactionError`; `after_commit` without one runs right after a successful
-call.
+For Sequel (and ROM SQL or Hanami DB, which run on it), `NextStation::Transactions::SequelAdapter` takes the
+database, or a lambda returning it:
+
+```ruby
+NextStation.config.transaction_adapter = NextStation::Transactions::SequelAdapter.new(DB)
+```
+
+An operation can use its own adapter, for a second database for instance; its subclasses inherit it:
+
+```ruby
+class Reports::Rebuild < ApplicationOperation
+  self.transaction_adapter = NextStation::Transactions::SequelAdapter.new(-> { REPORTS_DB })
+end
+```
+
+Any object with `transaction { ... }` and `after_commit { ... }` works. `transaction` without an adapter raises
+`NextStation::TransactionError`; `after_commit` without one runs right after a successful call.
 
 ## Inheritance
 
@@ -769,11 +787,17 @@ NextStation.configure do |config|
   config.missing_translation = :fallback   # or :raise
   config.i18n = false                      # turned on by the Railtie
   config.tracing = false                   # true: OpenTelemetry spans for operations and steps
+  config.structured_logging = false        # true: message plus keywords for the logger; turned on with Hanami
 end
 ```
 
 The logger keeps its own formatter, so any logger works: NextStation hands it finished lines. A logger whose
 formatter is a NextStation formatter (the 0.x setup) still works.
+
+With `config.structured_logging`, NextStation hands the logger a message and keywords instead, for loggers that
+take them (dry-logger, Hanami's logger, SemanticLogger): `logger.info('completed operation: ...', operation:,
+event:, step_name:, call_id:, payload: { ... })`, plus `trace_id` and `span_id` within a span. The params are never
+among them, `log_formatter` is not used, and the logger formats and filters the fields.
 
 The environment is development for `development` and `dev`, and production-like for `production`, `prod` and
 `prd`. Both lists, and the variables that are read, can be changed:
@@ -940,19 +964,54 @@ Use `to_unsafe_h` only with operations that validate with a contract, and read `
 
 ## Hanami
 
-NextStation does not depend on Hanami. For now it offers `NextStation::Action`, the Hanami counterpart of
-[Controllers](#controllers), for Hanami 3 (hanami-action 3.0 or newer).
+NextStation does not depend on Hanami. With Hanami 3 it configures each operation for the slice it lives in, as
+Hanami does with its own operations, actions and views, and offers `NextStation::Action` for the actions.
 
-Hanami does not require every gem in the Gemfile, so require NextStation in `config/app.rb`:
+Hanami does not require every gem in the Gemfile, so require NextStation in `config/app.rb`, after Hanami:
 
 ```ruby
 require "hanami"
 require "next_station"
 ```
 
-Operations go in `app/operations/` as usual and inherit from `NextStation::Operation` (not from the generated
-`app/operation.rb`, which is dry-operation's). Hanami registers them, so actions get them with
-`Deps["operations.users.create_user"]`; they are frozen and keep no state, so the instance an action receives serves all its requests.
+Operations go in `app/operations/` (or a slice's) and inherit from `NextStation::Operation`, not from the generated
+`app/operation.rb`, which is dry-operation's. Hanami registers them, so actions get them with
+`Deps["operations.users.create_user"]`; they are frozen and keep no state, so the instance an action receives serves
+all its requests.
+
+### Slices
+
+An operation (or a `NextStation::Errors` class) is configured for its slice when it is first subclassed in the
+slice's namespace; a subclass in the same slice inherits that configuration:
+
+- **I18n** (when the i18n gem is bundled): the slice's `"i18n"` component gives the locale of a call that gives none
+  (set it per request with `i18n.with_locale(locale) { ... }`), and error messages can live in the slice's
+  `config/i18n`, under the same keys as in Rails (see [I18n](#i18n)). An error type may then declare no message at
+  all. Validation messages still come from the gem (English and Spanish).
+- **Transactions** (when hanami-db is bundled): `transaction` blocks and `after_commit` callbacks run on the slice's
+  `"db.gateway"` with `NextStation::Transactions::SequelAdapter`. In a slice without a database, `transaction`
+  raises `NextStation::TransactionError` and `after_commit` runs at once.
+
+```yaml
+# slices/admin/config/i18n/es.yml
+es:
+  next_station:
+    errors:
+      admin/operations/ban_user:
+        banned: "La cuenta %{email} está bloqueada"
+```
+
+The first operation also sets what is global to the app, unless `NextStation.configure` set it first: the
+environment comes from `Hanami.env`, and NextStation logs through the app's `"logger"` with
+[structured logging](#configuration), so Hanami formats the fields and its `config.logger.filters` apply to them.
+
+Each part can be turned off in `config/app.rb`, before the operations load:
+
+```ruby
+NextStation::HanamiExtension.config.logger = false       # keep NextStation's own logger
+NextStation::HanamiExtension.config.i18n = false         # ignore the slice i18n; pass context[:locale] yourself
+NextStation::HanamiExtension.config.transactions = false # set transaction_adapter yourself
+```
 
 ### Actions
 

@@ -31,7 +31,7 @@ module NextStation
             level: severity,
             time: time.utc.strftime('%Y-%m-%dT%H:%M:%S.%6N'),
             pid: Process.pid,
-            origin: build_origin(data),
+            origin: Logging.origin(data),
             message: data[:message]
           }
 
@@ -50,20 +50,6 @@ module NextStation
           return unless data[:payload]
 
           log_entry[:payload] = data[:payload] unless data[:payload].empty?
-        end
-
-        # Constructs the origin hash, returning nil if no origin data is present.
-        # This prevents an empty "origin": {} from appearing in the logs.
-        def build_origin(data)
-          origin = {}
-          origin[:operation] = data[:operation] if data[:operation]
-          origin[:event] = data[:event_kind] if data[:event_kind]
-          origin[:step_name] = data[:step_name] if data[:step_name]
-          origin[:step_attempt] = data[:step_attempt] if data[:step_attempt]
-          origin[:call_id] = data[:call_id] if data[:call_id]
-          origin[:parent_call_id] = data[:parent_call_id] if data[:parent_call_id]
-
-          origin.empty? ? nil : origin
         end
       end
     end

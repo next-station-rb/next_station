@@ -161,7 +161,8 @@ module NextStation
         raise "Undeclared error type: #{type}" unless definition
 
         scopes = Localization.scopes_for(operation_class)
-        translator = ->(other) { definition.resolve_message(other, msg_keys, scopes: scopes) }
+        backend = Localization.backend_for(operation_class)
+        translator = ->(other) { definition.resolve_message(other, msg_keys, scopes: scopes, backend: backend) }
         Result::Failure.new(
           Result::Error.new(
             type: type,

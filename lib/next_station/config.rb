@@ -77,6 +77,12 @@ module NextStation
     value ? true : false
   }
 
+  # Hands each line to the logger as a message plus keywords (`logger.info(message, operation:, event:, payload:,
+  # ...)`) instead of a rendered String, for loggers that take them: dry-logger, Hanami's logger, SemanticLogger.
+  # `log_formatter` is not used then; the logger formats (and filters) the fields. The Hanami integration turns
+  # it on.
+  setting :structured_logging, default: false, constructor: ->(value) { value ? true : false }
+
   # Enable/disable default logging subscribers
   setting :logging_enabled, default: true
 

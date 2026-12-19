@@ -52,12 +52,20 @@ module NextStation
           # Merge data while preserving the original event data
           payload = event_data.merge(extra_data)
 
-          # We pass the whole hash. The Formatter will pick what it needs.
-          logger = NextStation.config.logger
-          logger.public_send(log_level, Logging.render(log_level, payload, logger))
+          write(log_level, payload)
         end
 
         private
+
+        # A structured logger gets the message and the fields as keywords; any other gets the rendered line.
+        def write(log_level, entry)
+          logger = NextStation.config.logger
+          if NextStation.config.structured_logging
+            logger.public_send(log_level, entry[:message], **Logging.structured_fields(entry))
+          else
+            logger.public_send(log_level, Logging.render(log_level, entry, logger))
+          end
+        end
 
         # @param log_level [Symbol] The level of the current log event.
         # @return [Boolean] True if the log level is equal or higher than configured.

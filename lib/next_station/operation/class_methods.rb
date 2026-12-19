@@ -53,6 +53,23 @@ module NextStation
     # - {#depends}: Defines dependencies required by the operation.
     # - {#dependencies}: Retrieves the defined dependencies.
     module ClassMethods
+      include Localization::Configurable
+
+      # Runs this operation's `transaction` blocks and `after_commit` callbacks instead of
+      # `NextStation.config.transaction_adapter` (an operation on a second database, for instance). Subclasses
+      # inherit it. The Hanami integration sets the `db.gateway` of the operation's slice.
+      # @param adapter [#transaction, #after_commit, nil] See NextStation::Transactions.
+      attr_writer :transaction_adapter
+
+      # @return [#transaction, #after_commit, nil] This class's adapter, its parent's, else the configured one.
+      def transaction_adapter
+        return @transaction_adapter if defined?(@transaction_adapter)
+
+        return superclass.transaction_adapter if superclass.respond_to?(:transaction_adapter)
+
+        NextStation.config.transaction_adapter
+      end
+
       # Defines error types for the operation.
       # @param external_source [Class, Hash, nil] An external error collection class or a hash of definitions.
       # @yield The block defining errors via ErrorsDSL.
@@ -67,14 +84,14 @@ module NextStation
             definition = ErrorDefinition.new(type)
             definition.message(config[:message]) if config[:message]
             definition.help_url(config[:help_url]) if config[:help_url]
-            definition.validate!
+            definition.validate!(deferred: deferred_message_check?)
             @error_definitions[type] = definition
           end
         end
 
         # 2. Handle inline block
         if block_given?
-          dsl = ErrorsDSL.new
+          dsl = ErrorsDSL.new(deferred: deferred_message_check?)
           dsl.instance_eval(&block)
           @error_definitions.merge!(dsl.definitions)
         end
@@ -420,6 +437,12 @@ module NextStation
       end
 
       private
+
+      # Whether error messages may live in an i18n backend, so the check of the default locale waits until an
+      # error is built.
+      def deferred_message_check?
+        !Localization.backend_for(self).nil?
+      end
 
       def own_plugins
         @own_plugins ||= []

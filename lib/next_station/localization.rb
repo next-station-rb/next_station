@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require_relative 'localization/backends'
+
 module NextStation
   # Picks the locale of a run and finds the texts NextStation builds for it (error messages and validation
   # details). Every lookup follows the same order:
@@ -7,6 +9,10 @@ module NextStation
   # 1. the locale asked for, then its parents (`:"es-MX"`, then `:es`);
   # 2. unless `config.missing_translation` is `:raise`, the default locale and its parents, then `:en` (the
   #    language of the built-in messages).
+  #
+  # The current locale and the app's error messages come from an i18n backend: the operation's own (see
+  # {Configurable}; the Hanami integration gives each operation the `"i18n"` component of its slice), else the
+  # global I18n with `config.i18n` ({GlobalI18n}), else none.
   # @api private
   module Localization
     # Validation messages shipped with the gem, in English and Spanish.
@@ -25,26 +31,34 @@ module NextStation
       NextStation.config.i18n && defined?(::I18n) ? true : false
     end
 
-    # @return [Symbol] `config.default_locale`; when unset, `I18n.default_locale` with `config.i18n`, else `:en`.
-    def default_locale
-      configured = NextStation.config.default_locale
-      return configured if configured
-
-      i18n? ? ::I18n.default_locale.to_sym : :en
+    # @return [GlobalI18n, nil] The backend of operations without one of their own.
+    def default_backend
+      GlobalI18n if i18n?
     end
 
-    # The locale of a run: `context[:locale]`, then `I18n.locale` with `config.i18n`, then {default_locale}.
+    # @param operation_class [Class, nil]
+    # @return [#template, nil] The operation's backend, else {default_backend}.
+    def backend_for(operation_class)
+      operation_class&.i18n_backend || default_backend
+    end
+
+    # @param backend [#default_locale, nil]
+    # @return [Symbol] `config.default_locale`; when unset, the backend's default locale, else `:en`.
+    def default_locale(backend = default_backend)
+      NextStation.config.default_locale || backend&.default_locale&.to_sym || :en
+    end
+
+    # The locale of a run: `context[:locale]`, then the backend's current locale, then {default_locale}.
     # @param context [Hash]
+    # @param backend [#locale, nil]
     # @return [Symbol]
     # @raise [ArgumentError] When the context still uses the `:lang` key of NextStation 0.x.
-    def current(context)
+    def current(context, backend = default_backend)
       if context.key?(:lang)
         raise ArgumentError, 'The :lang context key was renamed to :locale (e.g. `call(params, locale: :es)`)'
       end
 
-      requested = context[:locale]
-      requested ||= ::I18n.locale if i18n?
-      (requested || default_locale).to_sym
+      (context[:locale] || backend&.locale || default_locale(backend)).to_sym
     end
 
     # @example candidates(:"es-MX") # => [:"es-MX", :es]
@@ -59,18 +73,19 @@ module NextStation
     # block gives that is not nil.
     # @param locale [Symbol] The locale asked for.
     # @param subject [String] What is being translated, for the error message.
+    # @param backend [#default_locale, nil] Gives the default locale.
     # @yieldparam candidate [Symbol]
     # @return [Object, nil] Nil when no locale had it.
     # @raise [NextStation::MissingTranslationError] With `missing_translation: :raise`, when neither the locale
     #   nor its parents have it.
-    def find(locale, subject, &block)
+    def find(locale, subject, backend = default_backend, &block)
       found = first_found(candidates(locale), &block)
       return found unless found.nil?
       if NextStation.config.missing_translation == :raise
         raise NextStation::MissingTranslationError, "No #{locale.inspect} translation for #{subject}"
       end
 
-      first_found((candidates(default_locale) + [:en]).uniq, &block)
+      first_found((candidates(default_locale(backend)) + [:en]).uniq, &block)
     end
 
     # @return [Object, nil] The first value the block gives that is not nil.
@@ -84,14 +99,15 @@ module NextStation
 
     # @param keys [Array<String>] I18n keys, most specific first.
     # @param locale [Symbol]
-    # @return [String, nil] The raw template (not interpolated) of the first key the locale defines. I18n's own
-    #   fallbacks are skipped: {find} decides which locale comes next.
-    def i18n_template(keys, locale)
-      return unless i18n? && ::I18n.locale_available?(locale)
+    # @param backend [#available?, #template, nil]
+    # @return [String, nil] The raw template (not interpolated) of the first key the locale defines. The
+    #   backend's own fallbacks are skipped: {find} decides which locale comes next.
+    def i18n_template(keys, locale, backend = default_backend)
+      return unless backend&.available?(locale)
 
       keys.each do |key|
-        value = ::I18n.t(key, locale: locale, default: nil, fallback: false)
-        return value if value.is_a?(String)
+        value = backend.template(key, locale)
+        return value if value
       end
       nil
     end

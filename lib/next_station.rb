@@ -63,3 +63,4 @@ require_relative 'next_station/transactions'
 require_relative 'next_station/operation'
 
 require_relative 'next_station/railtie' if defined?(::Rails::Railtie)
+require_relative 'next_station/hanami_extension' if defined?(::Hanami::App)
