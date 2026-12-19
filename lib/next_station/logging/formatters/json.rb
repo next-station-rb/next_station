@@ -62,6 +62,8 @@ module NextStation
           origin[:event] = data[:event_kind] if data[:event_kind]
           origin[:step_name] = data[:step_name] if data[:step_name]
           origin[:step_attempt] = data[:step_attempt] if data[:step_attempt]
+          origin[:call_id] = data[:call_id] if data[:call_id]
+          origin[:parent_call_id] = data[:parent_call_id] if data[:parent_call_id]
 
           origin.empty? ? nil : origin
         end

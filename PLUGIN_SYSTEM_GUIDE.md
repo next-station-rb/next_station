@@ -17,13 +17,14 @@ When an operation calls `plugin :my_plugin`, NextStation looks for these parts, 
 |---|---|
 | `MyPlugin::ClassMethods` | extends the operation class |
 | `MyPlugin::InstanceMethods` | is included in the operation, so steps can call its methods |
-| `MyPlugin::DSL` | is included in `NextStation::Operation::Node`, so its methods can be used in `process` |
+| `MyPlugin::DSL` | its methods can be used in the `process` blocks of the operation (and its subclasses) |
 | `MyPlugin::State` | extends the `State` of every call |
 | `MyPlugin::Errors.definitions` | declares error types in the operation |
 | `MyPlugin.configure(operation_class)` | is called once, for any other setup |
 | Hook methods (`MyPlugin.on_operation_start` and so on) | are called during each call, see [Hooks](#hooks) |
 
-Subclasses inherit the plugins of their parent.
+Subclasses inherit the plugins of their parent, including those the parent enables later. Enabling a plugin the
+operation already has does nothing, so its hooks never run twice.
 
 ## Hooks
 
@@ -41,9 +42,15 @@ Hooks are module methods of the plugin. Each one receives the operation instance
 `node.name` is the step name and `node.options` its options. Since `on_operation_stop` and `on_operation_error`
 exclude each other, release resources in both.
 
+An unexpected exception raised in a nested operation crosses its parent too, so `on_operation_error` runs once per
+operation. `NextStation.already_reported?(error)` is true in the outer ones: check it to send the exception to an
+error tracker once.
+
 ```ruby
 module ErrorReporting
   def self.on_operation_error(operation, error, state)
+    return if NextStation.already_reported?(error) # a nested operation sent it already
+
     ErrorTracker.capture(error, operation: operation.class.name, step: state.current_step)
   end
 
@@ -96,8 +103,8 @@ end
 
 The handler must return the state, as a step does. Keep in mind:
 
-- `DSL` is included in the `Node` class shared by every operation. Once a plugin is loaded, its block can be written
-  in any `process`, but only operations that enable the plugin have the handler.
+- `DSL` methods exist only in the `process` blocks of operations that enable the plugin (and their subclasses), so
+  declare `plugin` before `process`. Anywhere else the block raises `NoMethodError`.
 - A core DSL method (`step`, `branch`, `transaction`) wins over a plugin method with the same name.
 
 ## Helpers for steps and the state

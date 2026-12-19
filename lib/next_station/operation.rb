@@ -60,9 +60,10 @@ module NextStation
     # @return [NextStation::Result]
     # @raise [StandardError] Whatever a step raises that was not declared with `rescue_from`.
     def call(params = {}, context = {})
+      frame = Lifecycle.enter_call
       params = Lifecycle.input_params(params)
       NextStation.config.monitor.publish('operation.start',
-                                         operation: self.class.name, params: params, context: context)
+                                         operation: self.class.name, params: params, context: context, **frame)
       start_time = Process.clock_gettime(Process::CLOCK_MONOTONIC)
       Lifecycle.enforce_validation_step!(self.class)
 
@@ -93,6 +94,8 @@ module NextStation
       end
 
       Lifecycle.finish(self, result, state, start_time, rescued: rescued)
+    ensure
+      Lifecycle.leave_call(frame)
     end
 
     # Built-in step for performing validation.
@@ -150,41 +153,56 @@ module NextStation
         message: message,
         operation: self.class.name,
         step_name: state.current_step,
-        payload: payload
+        payload: payload,
+        **Lifecycle.current_call
       )
     end
 
-    # Calls another operation and integrates its result into the current state.
+    # Calls another operation inside a step, with the same context and locale.
+    #
+    # When it fails, the parent fails with its error, unless `on_failure:` handles it. If the parent declares
+    # its own definition of that error type, the error is built again with the parent's message, the child's
+    # `msg_keys` and `details`. The child's error comes back as it is when the parent's message needs keys the
+    # child did not give, when both share the same definition (from a {NextStation::Errors} class), and when the
+    # parent only has the gem's generic `:validation`.
+    #
+    # The parent's injected dependencies are not passed on: two operations may give the same name to different
+    # things. Pass the child's with `deps:`, or inject the child itself as a dependency of the parent.
     # @param state [NextStation::State]
-    # @param operation_class [Class, Object] The operation to call.
-    # @param with_params [Hash, Proc] Params for the child operation.
+    # @param operation [Class, NextStation::Operation] The operation to call: a class, or an instance.
+    # @param with_params [Hash, Proc] Params for the child operation; a Proc receives the state (or nothing,
+    #   when it takes no argument).
     # @param store_result_in_key [Symbol, nil] Where to store the child's result value.
+    # @param deps [Hash, nil] Dependencies for the child, when `operation` is a class.
+    # @param on_failure [Symbol, Proc, nil] Handles a failure of the child instead of halting: a method name or a
+    #   Proc, called with the state and the child's {NextStation::Result::Error}. It must return the state, and
+    #   may call `error!` to fail with another error.
     # @return [NextStation::State]
-    def call_operation(state, operation_class, with_params:, store_result_in_key: nil)
-      params = with_params.is_a?(Proc) ? with_params.call(state) : with_params
-
-      operation = if operation_class.is_a?(Class)
-                    operation_class.new(deps: @injected_deps)
-                  else
-                    operation_class
-                  end
-
-      result = operation.call(params, state.context.merge(locale: state.locale))
+    # @raise [ArgumentError] When `deps:` is given with an instance.
+    # @example Recovering from a failure
+    #   def fetch_avatar(state)
+    #     call_operation(state, FetchAvatar, with_params: ->(s) { { email: s.params[:email] } },
+    #                                         store_result_in_key: :avatar,
+    #                                         on_failure: :use_default_avatar)
+    #   end
+    #
+    #   def use_default_avatar(state, _error)
+    #     state[:avatar] = DEFAULT_AVATAR
+    #     state
+    #   end
+    def call_operation(state, operation, with_params: {}, store_result_in_key: nil, deps: nil, on_failure: nil) # rubocop:disable Metrics/ParameterLists -- public API, all keywords
+      params = with_params.is_a?(Proc) ? Lifecycle.call_with_state(with_params, state) : with_params
+      child = Lifecycle.nested_operation(operation, deps)
+      result = child.call(params, state.context.merge(locale: state.locale))
 
       if result.success?
         state[store_result_in_key] = result.value if store_result_in_key
-        state
-      else
-        child_error = result.error
-        raise Halt.new(error: child_error) unless self.class.error_definitions.key?(child_error.type)
-
-        error!(
-          type: child_error.type,
-          msg_keys: child_error.msg_keys,
-          details: child_error.details
-        )
-
+        return state
       end
+
+      return Lifecycle.handle_nested_failure(self, on_failure, state, result.error) if on_failure
+
+      raise Halt.new(error: Lifecycle.nested_error(self.class, child.class, result.error, state.locale))
     end
 
     private
@@ -276,7 +294,7 @@ module NextStation
                           attempt: attempts,
                           duration: duration(start_time))
           return result
-        rescue StandardError => e
+        rescue StandardError, Halt => e # a Failure (`error!`, a nested operation) can be retried too
           if retry_if && attempts < max_attempts && retry_if.call(state, e)
             monitor.publish('step.retry',
                             operation: self.class.name,

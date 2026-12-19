@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'securerandom'
+
 module NextStation
   class Operation
     # Internal steps of {Operation#call}: building results, closing the run, reporting bugs.
@@ -8,7 +10,86 @@ module NextStation
     # method: a step called `finish` or `success_result` would silently replace a private helper.
     # @api private
     module Lifecycle
+      # Fiber local key holding the calls in progress, the outermost first, to link nested calls in events.
+      CALL_STACK_KEY = :next_station_call_stack
+      # Unexpected exceptions already reported, so an outer operation does not report them again.
+      REPORTED = ObjectSpace::WeakMap.new
+      REPORTED_LOCK = Mutex.new
+      private_constant :CALL_STACK_KEY, :REPORTED, :REPORTED_LOCK
+
       module_function
+
+      # Opens a call: every event it publishes carries these keys, so a nested call can be linked to its parent.
+      # @return [Hash{Symbol => Object}] `call_id`, `parent_call_id` (nil at the top), `root_call_id` and
+      #   `depth` (0 at the top).
+      def enter_call
+        stack = (Thread.current[CALL_STACK_KEY] ||= [])
+        parent = stack.last
+        call_id = SecureRandom.hex(8)
+        frame = {
+          call_id: call_id,
+          parent_call_id: parent&.fetch(:call_id),
+          root_call_id: parent ? parent[:root_call_id] : call_id,
+          depth: stack.size
+        }.freeze
+        stack.push(frame)
+        frame
+      end
+
+      # @param frame [Hash, nil] The frame {enter_call} returned.
+      def leave_call(frame)
+        stack = Thread.current[CALL_STACK_KEY]
+        return unless frame && stack
+
+        stack.pop if stack.last.equal?(frame)
+        Thread.current[CALL_STACK_KEY] = nil if stack.empty?
+      end
+
+      # @return [Hash{Symbol => Object}] The keys of the call in progress (see {enter_call}), or none.
+      def current_call
+        Thread.current[CALL_STACK_KEY]&.last || {}
+      end
+
+      # @param callable [Proc]
+      # @param state [NextStation::State]
+      def call_with_state(callable, state)
+        callable.arity.zero? ? callable.call : callable.call(state)
+      end
+
+      # @param operation [Class, NextStation::Operation]
+      # @param deps [Hash, nil]
+      # @return [NextStation::Operation]
+      def nested_operation(operation, deps)
+        return operation.new(deps: deps || {}) if operation.is_a?(Class)
+        return operation if deps.nil?
+
+        raise ArgumentError, 'call_operation takes deps: only with an operation class; ' \
+                             'an instance already has its dependencies'
+      end
+
+      # The error a parent fails with when a nested operation fails (see {Operation#call_operation}).
+      # @return [NextStation::Result::Error]
+      def nested_error(parent_class, child_class, error, locale)
+        definition = parent_class.error_definitions[error.type]
+        return error if definition.nil? || definition.equal?(child_class.error_definitions[error.type])
+        # The gem's own generic `:validation` says less than whatever the child built.
+        return error if definition.equal?(NextStation::Operation.error_definitions[error.type])
+
+        build_failure(parent_class, error.type, locale, msg_keys: error.msg_keys, details: error.details).error
+      rescue NextStation::ErrorMessageError
+        error # the parent's message needs keys the child never gave: its own error says more
+      end
+
+      # @return [NextStation::State]
+      # @raise [StepReturnValueError] When the handler does not return the state.
+      def handle_nested_failure(operation, handler, state, error)
+        returned = handler.is_a?(Proc) ? handler.call(state, error) : operation.send(handler, state, error)
+        return returned if returned.is_a?(NextStation::State)
+
+        raise NextStation::StepReturnValueError,
+              "The on_failure handler of call_operation in #{operation.class.name || 'AnonymousOperation'} must " \
+              "return a NextStation::State object, but it returned #{returned.class} (#{returned.inspect})."
+      end
 
       # Turns hash-like input (such as permitted `ActionController::Parameters`) into a Hash, because contracts
       # only accept a Hash. It calls `to_h`, never anything that skips the caller's own filtering: unpermitted
@@ -79,8 +160,8 @@ module NextStation
         definition = operation_class.error_definitions[type]
         raise "Undeclared error type: #{type}" unless definition
 
-        scope = Localization.scope_for(operation_class)
-        translator = ->(other) { definition.resolve_message(other, msg_keys, scope: scope) }
+        scopes = Localization.scopes_for(operation_class)
+        translator = ->(other) { definition.resolve_message(other, msg_keys, scopes: scopes) }
         Result::Failure.new(
           Result::Error.new(
             type: type,
@@ -99,7 +180,8 @@ module NextStation
       # @return [NextStation::Result] The same result, for chaining.
       def finish(operation, result, state, start_time, rescued: nil)
         notify_plugins(operation, :on_operation_stop, result, state)
-        payload = { operation: operation.class.name, duration: duration(start_time), result: result, state: state }
+        payload = { operation: operation.class.name, duration: duration(start_time), result: result, state: state,
+                    **current_call }
         payload[:exception] = rescued if rescued
         NextStation.config.monitor.publish('operation.stop', **payload)
         result
@@ -107,6 +189,10 @@ module NextStation
 
       # Reports an exception nobody declared (`on_operation_error` hooks, `operation.error` event) and raises
       # it again untouched, so it surfaces as the bug it is.
+      #
+      # Every operation it crosses runs its hooks and publishes `operation.error`; `already_reported` is true in
+      # the outer ones (the exception came from a nested operation), so error trackers and logs can report it
+      # once. The hooks run first, so {NextStation.already_reported?} tells them the same.
       def raise_unexpected(operation, error, state, start_time)
         notify_plugins(operation, :on_operation_error, error, state)
         monitor = NextStation.config.monitor
@@ -115,8 +201,25 @@ module NextStation
                         operation: operation.class.name,
                         duration: duration(start_time),
                         error: error,
-                        state: state)
+                        state: state,
+                        already_reported: !first_report?(error),
+                        **current_call)
         raise error
+      end
+
+      # @return [Boolean] Whether an operation already reported the exception (see {raise_unexpected}).
+      def reported?(error)
+        REPORTED_LOCK.synchronize { REPORTED.key?(error) }
+      end
+
+      # @return [Boolean] Whether this is the first time the exception is reported.
+      def first_report?(error)
+        REPORTED_LOCK.synchronize do
+          next false if REPORTED.key?(error)
+
+          REPORTED[error] = error
+          true
+        end
       end
 
       # Calls `hook` on every loaded plugin that implements it.

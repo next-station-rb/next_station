@@ -6,8 +6,8 @@ module NextStation
   #
   # - `transaction { ... }`: runs the block in a transaction. Nested calls must be isolated (a savepoint), so a
   #   nested operation's Failure undoes its own writes whatever its caller does. Any exception leaving the block
-  #   rolls it back and is raised again. A `Failure` leaves the block as an exception too (`error!` raises
-  #   internally), which is how it triggers the rollback.
+  #   rolls it back and is raised again, including those that are not a StandardError: a `Failure` leaves the
+  #   block as one (`error!` raises an `Operation::Halt`), which is how it triggers the rollback.
   # - `after_commit { ... }`: runs the block once the outermost transaction commits; at once when none is open;
   #   never if it rolls back.
   #
@@ -52,7 +52,12 @@ module NextStation
       names = operation.class.after_commit_callbacks
       return if names.empty?
 
-      run = -> { names.each { |name| operation.send(name, state) } }
+      run = lambda do
+        names.each { |name| operation.send(name, state) }
+      rescue Operation::Halt
+        raise TransactionError, "error! was called in an after_commit callback of #{operation.class.name || 'an ' \
+                                'operation'}: the result is already returned, so it cannot become a Failure"
+      end
       adapter = NextStation.config.transaction_adapter
       adapter ? adapter.after_commit(&run) : run.call
     end

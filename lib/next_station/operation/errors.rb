@@ -3,7 +3,11 @@
 module NextStation
   class Operation
     # Raised internally to stop the operation flow and return a failure.
-    class Halt < StandardError
+    #
+    # It is not a StandardError on purpose: a step with `rescue => e` (or `rescue StandardError`) must not swallow
+    # a Failure from `error!` or from a nested operation and let the flow go on as if it succeeded. Database
+    # adapters still roll back on it, since they rescue every Exception.
+    class Halt < Exception # rubocop:disable Lint/InheritException
       # @return [Symbol] The error type.
       attr_reader :type
       # @return [Hash] Keys for message interpolation.
@@ -71,17 +75,18 @@ module NextStation
       end
 
       # Resolves the error message for a locale. For each locale tried (see {NextStation::Localization}), with
-      # `config.i18n`, the I18n keys `next_station.errors.<operation>.<type>` and `next_station.errors.<type>`
-      # come first, then the messages declared with {#message}.
+      # `config.i18n`, the I18n keys `next_station.errors.<operation>.<type>` (for the operation, then for each
+      # parent operation) and `next_station.errors.<type>` come first, then the messages declared with {#message}.
       # @param locale [Symbol, String]
       # @param msg_keys [Hash]
-      # @param scope [String, nil] The operation's key segment (see {NextStation::Localization.scope_for}).
+      # @param scopes [Array<String>] Key segments of the operation and of its ancestors, the most specific
+      #   first (see {NextStation::Localization.scopes_for}).
       # @return [String]
       # @raise [NextStation::ErrorMessageError] When the template names a key that `msg_keys` lacks.
       # @raise [NextStation::MissingTranslationError] When no locale has a message for it.
-      def resolve_message(locale, msg_keys, scope: nil)
+      def resolve_message(locale, msg_keys, scopes: [])
         found = Localization.find(locale.to_sym, "error type #{@type.inspect}") do |candidate|
-          template = template_for(candidate, scope)
+          template = template_for(candidate, scopes)
           [candidate, template] if template
         end
         unless found
@@ -94,9 +99,9 @@ module NextStation
 
       private
 
-      def template_for(locale, scope)
-        keys = ["#{Localization::ERRORS_NAMESPACE}.#{@type}"]
-        keys.unshift("#{Localization::ERRORS_NAMESPACE}.#{scope}.#{@type}") if scope
+      def template_for(locale, scopes)
+        keys = scopes.map { |scope| "#{Localization::ERRORS_NAMESPACE}.#{scope}.#{@type}" }
+        keys << "#{Localization::ERRORS_NAMESPACE}.#{@type}"
         Localization.i18n_template(keys, locale) || @messages[locale]
       end
 

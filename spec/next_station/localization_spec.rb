@@ -236,6 +236,21 @@ RSpec.describe 'Localization' do
       expect(operation_class.new.call(taken, locale: :en).error.message).to eq('Email a@b.io is taken')
     end
 
+    it "falls back to a parent operation's key, after the subclass's own" do
+      stub_const('Users::CreateUser', Class.new(operation_class))
+      stub_const('Users::CreateAdmin', Class.new(Users::CreateUser))
+      stub_const('Users::CreateGuest', Class.new(Users::CreateUser))
+      I18n.backend.store_translations(:es, next_station: { errors: {
+                                        'users/create_user': { email_taken: 'Ese correo (%{email}) ya está en uso' },
+                                        'users/create_guest': { email_taken: 'Invitado ya registrado: %{email}' }
+                                      } })
+
+      expect(Users::CreateAdmin.new.call(taken, locale: :es).error.message).to eq('Ese correo (a@b.io) ya está en uso')
+      expect(Users::CreateGuest.new.call(taken, locale: :es).error.message).to eq('Invitado ya registrado: a@b.io')
+      expect(Class.new(Users::CreateUser).new.call(taken, locale: :es).error.message)
+        .to eq('Ese correo (a@b.io) ya está en uso')
+    end
+
     it 'lets an error type live only in the locale files' do
       I18n.backend.store_translations(:en, next_station: { errors: { banned: 'You are banned' } })
       op = Class.new(NextStation::Operation) do

@@ -14,6 +14,7 @@ errors, validation with dry-validation, and optional Rails integration.
 - [Input Validation](#input-validation)
 - [Localization](#localization)
 - [Transactions and after_commit](#transactions-and-after_commit)
+- [Inheritance](#inheritance)
 - [Nested Operations](#nested-operations)
 - [Dependency Injection](#dependency-injection)
 - [Logging and Monitoring](#logging-and-monitoring)
@@ -244,6 +245,9 @@ end
 
 `msg_keys` fill the message template; `details` travel to the caller as they are.
 
+`error!` raises an internal exception that is not a `StandardError`, so a step with `rescue => e` cannot swallow
+the `Failure` by mistake (from `error!` or from a nested operation).
+
 ### Unexpected exceptions and `rescue_from`
 
 A `Failure` is for errors you expect and declare. Any other exception raised by a step is a bug: NextStation does
@@ -390,8 +394,9 @@ With `config.i18n = true` (the Railtie turns it on), NextStation uses the i18n g
 
 - `I18n.locale` is the locale of a call that gives none, so the `around_action` that sets it per request is enough.
 - Error messages are looked up in the locale files before the `message` of the operation: first
-  `next_station.errors.<operation>.<type>`, then `next_station.errors.<type>`, where `<operation>` is the class name
-  in snake case (`Users::CreateUser` gives `users/create_user`). An error type can then have no `message` at all, and
+  `next_station.errors.<operation>.<type>`, then the same key for each parent operation, then
+  `next_station.errors.<type>`, where `<operation>` is the class name in snake case (`Users::CreateUser` gives
+  `users/create_user`). An error type can then have no `message` at all, and
   the check for a default locale message waits until the error is built.
 - Validation messages come from `I18n.load_path`. The gem adds its file first, so the app's files override it and
   can add languages.
@@ -470,6 +475,32 @@ Any object with `transaction { ... }` and `after_commit { ... }` works (Sequel o
 without an adapter raises `NextStation::TransactionError`; `after_commit` without one runs right after a successful
 call.
 
+## Inheritance
+
+A subclass inherits everything from its parent: steps, errors, `rescue_from`, dependencies, plugins, contract,
+`after_commit` callbacks and result settings. What the parent gains later (a plugin, a dependency) reaches the
+subclass too. Declaring again what the parent already has (`plugin`, `after_commit`) does nothing twice.
+
+Steps can be extended or replaced:
+
+```ruby
+class CreateAdmin < CreateUser
+  step :grant_admin_role # class level: runs after every step of CreateUser
+end
+
+class ImportUser < CreateUser
+  process do              # a process block replaces the parent's steps...
+    step :normalize_row
+    parent_steps          # ...unless it runs them where it calls parent_steps
+    step :log_import
+  end
+end
+```
+
+Class level `step` and `branch` followed by a `process` block raise `ArgumentError`, since the block would discard
+them. A plugin's DSL (its blocks for `process`) is available in the operation that enables it and its subclasses
+only.
+
 ## Nested Operations
 
 `call_operation` runs another operation inside a step, with the same context (and locale):
@@ -491,7 +522,7 @@ class SyncUser < NextStation::Operation
 
   def fetch_remote_data(state)
     call_operation(state, dependency(:remote_op),
-                   with_params: ->(s) { { uid: s.params[:id] } }, # or a Hash
+                   with_params: ->(s) { { uid: s.params[:id] } }, # a Hash, or a lambda with or without the state
                    store_result_in_key: :remote_profile)
   end
 
@@ -502,11 +533,40 @@ class SyncUser < NextStation::Operation
 end
 ```
 
+`call_operation` takes an operation instance (as above, so tests can inject a fake) or a class. The parent's
+injected dependencies are not passed on, since two operations may give the same name to different things; give the
+child's with `deps:` when you pass a class:
+
+```ruby
+call_operation(state, CreateOrder, with_params: { sku: 'A1' }, deps: { repo: dependency(:order_repo) })
+```
+
 When the nested operation fails, the parent fails too:
 
-- If the parent declares the same error type, the error is built again with the parent's template, the child's
-  `msg_keys` and `details`.
-- Otherwise the child's error comes back as it is.
+- If the parent declares its own definition of the error type, the error is built again with the parent's message,
+  the child's `msg_keys` and `details`.
+- Otherwise the child's error comes back as it is. That includes `:validation` (unless the parent defines its own),
+  an error type both share from a `NextStation::Errors` class, and a parent message that needs keys the child did
+  not give.
+
+To go on after a failure, handle it with `on_failure:`, a method name or a lambda that receives the state and the
+child's error and returns the state. It can call `error!` to fail with another error:
+
+```ruby
+def fetch_avatar(state)
+  call_operation(state, FetchAvatar, with_params: ->(s) { { email: s.params[:email] } },
+                                      store_result_in_key: :avatar,
+                                      on_failure: :use_default_avatar)
+end
+
+def use_default_avatar(state, _error)
+  state[:avatar] = DEFAULT_AVATAR
+  state
+end
+```
+
+An unexpected exception in the nested operation propagates through the parent. Each operation publishes
+`operation.error`; the outer ones with `already_reported: true`, so it is logged and tracked once.
 
 ## Dependency Injection
 
@@ -526,8 +586,8 @@ end
 CreateUser.new(deps: { mailer: FakeMailer.new }) # in tests
 ```
 
-Subclasses inherit dependencies and can override them with `depends`. `call_operation` passes the injected ones to
-the nested operation it builds.
+Subclasses inherit dependencies and can override them with `depends`. Nested operations do not receive them (see
+[Nested Operations](#nested-operations)).
 
 ## Logging and Monitoring
 
@@ -572,11 +632,15 @@ end
 |---|---|---|
 | `operation.start` | before the first step | `params`, `context` |
 | `operation.stop` | with a result, `Success` or `Failure` | `duration`, `result`, `state`, `exception` (from `rescue_from`) |
-| `operation.error` | an unexpected exception is about to propagate (no `operation.stop`) | `duration`, `error`, `state` |
+| `operation.error` | an unexpected exception is about to propagate (no `operation.stop`) | `duration`, `error`, `state`, `already_reported` (raised in a nested operation that published it first) |
 | `step.start` | before each attempt of a step | `step`, `state`, `attempt` |
 | `step.stop` | after a step | `step`, `state`, `attempt`, `duration`, `error` (if any) |
 | `step.retry` | before retrying a step | `step`, `state`, `attempt`, `duration`, `error` (if any) |
 | `log.custom` | `publish_log` | `level`, `message`, `step_name`, `payload` |
+
+The `operation.*` and `log.custom` events also carry `call_id`, `parent_call_id` (nil at the top), `root_call_id`
+and `depth` (0 at the top), to link a nested call to the one that made it. JSON log lines include `call_id` and
+`parent_call_id` in `origin`.
 
 ## Plugins
 

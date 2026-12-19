@@ -225,6 +225,16 @@ RSpec.describe 'Transactions and after_commit' do
       NextStation.config.monitor = original_monitor
     end
 
+    it 'refuses error! in a callback, since the result is already returned' do
+      op = operation do
+        after_commit :fail_late
+        process { step :done }
+        def fail_late(_state) = error!(type: :blocked)
+      end
+
+      expect { op.new.call }.to raise_error(NextStation::TransactionError, /error! was called in an after_commit/)
+    end
+
     it 'validates its arguments' do
       expect { Class.new(NextStation::Operation) { after_commit } }.to raise_error(ArgumentError, /at least one/)
       expect { Class.new(NextStation::Operation) { after_commit 'x' } }.to raise_error(ArgumentError, /Symbols/)

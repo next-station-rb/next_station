@@ -141,4 +141,43 @@ RSpec.describe 'NextStation Logging and Monitoring' do
     expect(events[0][1][:error]).to be_a(RuntimeError)
   end
   end
+  describe 'Nested operations' do
+    let(:child_op) do
+      Class.new(NextStation::Operation) do
+        process { step :explode }
+        def explode(_state) = raise(ArgumentError, 'nested bug')
+      end
+    end
+    let(:parent_op) do
+      nested = child_op
+      Class.new(NextStation::Operation) do
+        process { step :call_child }
+        define_method(:call_child) { |state| call_operation(state, nested) }
+      end
+    end
+    let(:logs) do
+      output.rewind
+      output.read.split("\n").map { |line| JSON.parse(line) }
+    end
+
+    before { NextStation.config.monitor.register_event('operation.error') }
+
+    it 'logs an unexpected exception from a nested operation once, with its backtrace' do
+      expect { parent_op.new.call }.to raise_error(ArgumentError, 'nested bug')
+
+      errors = logs.select { |log| log.dig('origin', 'event') == 'operation.error' }
+      expect(errors.map { |log| log['level'] }).to eq(%w[ERROR INFO])
+      expect(errors.first.dig('payload', 'backtrace')).not_to be_empty
+      expect(errors.last['payload']).not_to have_key('backtrace')
+    end
+
+    it 'tags each line with the call id, and nested ones with their parent call id' do
+      expect { parent_op.new.call }.to raise_error(ArgumentError)
+
+      starts = logs.select { |log| log.dig('origin', 'event') == 'operation.start' }.map { |log| log['origin'] }
+      expect(starts.first['call_id']).to match(/\A\h{16}\z/)
+      expect(starts.last['parent_call_id']).to eq(starts.first['call_id'])
+      expect(starts.first).not_to have_key('parent_call_id')
+    end
+  end
 end

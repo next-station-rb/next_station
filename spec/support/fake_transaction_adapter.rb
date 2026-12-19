@@ -24,7 +24,7 @@ class FakeTransactionAdapter
   rescue Rollback
     restore(snapshot, pending_before)
     nil
-  rescue StandardError
+  rescue Exception # rubocop:disable Lint/RescueException -- like ActiveRecord, a Halt rolls back too
     restore(snapshot, pending_before)
     raise
   ensure

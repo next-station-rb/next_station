@@ -29,10 +29,13 @@ module NextStation
         end
 
         # Logs an unexpected exception (one that was not declared with `rescue_from`) right before it is raised again.
-        # The backtrace is cut to its first lines: the full one travels in the exception itself.
+        # The backtrace is cut to its first lines: the full one travels in the exception itself. An exception a nested
+        # operation already reported is logged once: the outer operations only note that they stopped, at INFO.
         # @param event [Dry::Monitor::Event]
         def on_error(event)
           error = event[:error]
+          return log_propagated(event, error) if event.to_h[:already_reported]
+
           payload = {
             duration: event[:duration],
             exception: error.class.name,
@@ -67,6 +70,15 @@ module NextStation
         end
 
         private
+
+        def log_propagated(event, error)
+          log_event(event, level: :info, extra_data: {
+            message: "failed operation: #{event[:operation]} with #{error.class} from a nested operation " \
+                     '(logged above)',
+            event_kind: 'operation.error',
+            payload: { duration: event[:duration], exception: error.class.name }
+          })
+        end
 
         # A failure that came from an exception declared with `rescue_from`: the client gets the clean error,
         # operators get the exception, at WARN.

@@ -150,10 +150,11 @@ module NextStation
         own_after_commit_callbacks.concat(method_names)
       end
 
-      # @return [Array<Symbol>] Inherited callbacks first, then this class's own.
+      # @return [Array<Symbol>] Inherited callbacks first, then this class's own. A name declared twice (for
+      #   instance again in a subclass) runs once, in its first position.
       def after_commit_callbacks
         inherited = superclass.respond_to?(:after_commit_callbacks) ? superclass.after_commit_callbacks : []
-        inherited + own_after_commit_callbacks
+        (inherited + own_after_commit_callbacks).uniq
       end
 
       # Defines the key in the state where the final result is stored.
@@ -220,31 +221,54 @@ module NextStation
         false
       end
 
-      # Defines the root execution block for the operation.
+      # Defines the steps of the operation. In a subclass it replaces the parent's steps, unless the block calls
+      # `parent_steps` to run them at that point.
       # @yield The block defining steps and branches.
+      # @raise [ArgumentError] When `step` or `branch` were already called at class level: the block would
+      #   discard them.
+      # @example A subclass that wraps the parent's steps
+      #   class CreateAdmin < CreateUser
+      #     process do
+      #       step :check_quota
+      #       parent_steps
+      #       step :grant_admin_role
+      #     end
+      #   end
       def process(&block)
-        @root = Node.new(:root, &block)
+        if @class_level_steps
+          raise ArgumentError, "#{name || 'This operation'} called `step` or `branch` before `process`, " \
+                               'which would discard them. Declare every step inside the `process` block.'
+        end
+
+        @root = build_nodes { Node.new(:root, &block) }
       end
 
-      # Adds a step to the operation.
+      # Adds a step after the existing ones: in a subclass, after the parent's steps.
       # @param method_name [Symbol]
       # @param options [Hash]
+      # @example
+      #   class CreateAdmin < CreateUser
+      #     step :grant_admin_role # runs after every step of CreateUser
+      #   end
       def step(method_name, options = {})
-        @root ||= Node.new(:root)
-        @root.step(method_name, options)
+        class_level_root.step(method_name, options)
       end
 
-      # Adds a branch to the operation.
+      # Adds a branch after the existing steps: in a subclass, after the parent's steps.
       # @param condition [Proc]
       # @yield
       def branch(condition, &block)
-        @root ||= Node.new(:root)
-        @root.branch(condition, &block)
+        root = class_level_root
+        build_nodes { root.branch(condition, &block) }
       end
 
+      # The parent's steps are read on every call, so steps the parent gains later are seen too.
       # @return [Array<Node>] The steps defined for the operation.
       def steps
-        @root&.children || (superclass.steps if superclass.respond_to?(:steps)) || []
+        inherited = -> { superclass.respond_to?(:steps) ? superclass.steps : [] }
+        return inherited.call unless @root
+
+        @root.children.flat_map { |node| node.type == :parent_steps ? inherited.call : [node] }
       end
 
       # Defines a Dry::Validation::Contract to validate the params.
@@ -274,9 +298,14 @@ module NextStation
                                        end)
       end
 
-      # @return [Dry::Validation::Contract, nil] An instance of the validation contract.
+      # @return [Dry::Validation::Contract, nil] An instance of the validation contract. It is built again when
+      #   the contract class changes (a later `validate_with`, here or in a parent).
       def validation_contract_instance
-        @validation_contract_instance ||= validation_contract_class&.new
+        contract_class = validation_contract_class
+        instance = @validation_contract_instance
+        return instance if instance.instance_of?(contract_class)
+
+        @validation_contract_instance = contract_class&.new
       end
 
       # Forces validation even if not explicitly defined in steps.
@@ -322,12 +351,14 @@ module NextStation
       #   operation = CreateUser.new(deps: { mailer: mock_mailer })
       #   operation.call(email: "test@example.com")
       def depends(deps)
-        @dependencies = dependencies.merge(deps)
+        own_dependencies.merge!(deps)
       end
 
-      # @return [Hash] The defined dependencies.
+      # @return [Hash] The defined dependencies: the parent's (read on every call, so later additions are seen),
+      #   overridden by this class's own.
       def dependencies
-        @dependencies || (superclass.respond_to?(:dependencies) ? superclass.dependencies : {})
+        inherited = superclass.respond_to?(:dependencies) ? superclass.dependencies : {}
+        inherited.merge(own_dependencies)
       end
 
       # Convenience method to instantiate and call the operation.
@@ -342,16 +373,21 @@ module NextStation
         new(deps: deps).call(params || inline_params, context)
       end
 
-      # Enables a plugin for the operation.
+      # Enables a plugin for the operation and its subclasses. Enabling one the operation already has (for
+      # instance again in a subclass) does nothing, so its hooks never run twice.
+      #
+      # Its `DSL` methods are available in the `process` blocks of this operation and its subclasses only, so
+      # declare `plugin` before `process`.
       # @param name [Symbol] The registered plugin name.
       def plugin(name)
         require 'dry-configurable'
         mod = NextStation::Plugins.load_plugin(name)
-        loaded_plugins << mod
+        return if loaded_plugins.include?(mod)
+
+        own_plugins << mod
 
         extend mod::ClassMethods if mod.const_defined?(:ClassMethods)
         include mod::InstanceMethods if mod.const_defined?(:InstanceMethods)
-        NextStation::Operation::Node.include mod::DSL if mod.const_defined?(:DSL)
 
         if mod.const_defined?(:Errors) && mod::Errors.respond_to?(:definitions)
           errors(mod::Errors.definitions)
@@ -360,12 +396,40 @@ module NextStation
         mod.configure(self) if mod.respond_to?(:configure)
       end
 
-      # @return [Array<Module>] The plugins loaded into this operation.
+      # @return [Array<Module>] The plugins loaded into this operation: the parent's (read on every call, so a
+      #   plugin the parent enables later is seen too), then its own.
       def loaded_plugins
-        @loaded_plugins ||= (superclass.respond_to?(:loaded_plugins) ? superclass.loaded_plugins.dup : [])
+        inherited = superclass.respond_to?(:loaded_plugins) ? superclass.loaded_plugins : []
+        inherited.empty? ? own_plugins : (inherited + own_plugins).uniq
+      end
+
+      # @return [Array<Module>] The `DSL` modules of the loaded plugins, available in `process` blocks.
+      def node_dsl_modules
+        loaded_plugins.filter_map { |mod| mod::DSL if mod.const_defined?(:DSL) }
       end
 
       private
+
+      def own_plugins
+        @own_plugins ||= []
+      end
+
+      def own_dependencies
+        @own_dependencies ||= {}
+      end
+
+      # Builds nodes with the DSL of this operation's plugins.
+      def build_nodes(&block)
+        Node.with_dsl(node_dsl_modules, &block)
+      end
+
+      # The root that class level `step` and `branch` add to. It starts with the parent's steps.
+      def class_level_root
+        return @root if @root
+
+        @class_level_steps = true
+        @root = Node.new(:root) { parent_steps }
+      end
 
       def own_exception_mappings
         @own_exception_mappings ||= []

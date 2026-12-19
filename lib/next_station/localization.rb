@@ -108,6 +108,21 @@ module NextStation
           .downcase
     end
 
+    # Key segments of an operation and of its parent operations, the most specific first, so a subclass finds
+    # the messages written for its parent. Anonymous classes have none.
+    # @param operation_class [Class]
+    # @return [Array<String>]
+    def scopes_for(operation_class)
+      scopes = []
+      klass = operation_class
+      while klass.is_a?(Class) && klass < NextStation::Operation
+        scope = scope_for(klass)
+        scopes << scope if scope
+        klass = klass.superclass
+      end
+      scopes
+    end
+
     # Localized validation errors of a failed contract result.
     # @param result [Dry::Validation::Result]
     # @param locale [Symbol]
