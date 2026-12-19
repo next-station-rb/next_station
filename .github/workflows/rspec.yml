@@ -17,7 +17,7 @@ jobs:
         ruby: [ "4.0", "head", "jruby-10.1.2.0" ]
 
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v7
     - name: Remove Gemfile.lock
       run: rm Gemfile.lock || true
     - name: Install OS dependencies

@@ -16,7 +16,7 @@ jobs:
       id-token: write # Trusted Publishing: exchanges a GitHub OIDC token for a short lived RubyGems key
 
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v7
 
     - name: Set up Ruby
       uses: ruby/setup-ruby@v1
@@ -46,7 +46,7 @@ jobs:
         gem push *.gem
 
     - name: Create Release
-      uses: softprops/action-gh-release@v1
+      uses: softprops/action-gh-release@v3
       with:
         files: |
           *.gem
