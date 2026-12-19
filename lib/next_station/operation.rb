@@ -72,7 +72,7 @@ module NextStation
       # monitor is never mistaken for a step error. The outer rescue reports whatever escapes, including a
       # failure that could not be built (for instance a message template naming a missing key).
       result = begin
-        begin
+        built = begin
           state = execute_nodes(self.class.steps, state)
           Lifecycle.success_result(self.class, state)
         rescue Halt => e
@@ -84,6 +84,8 @@ module NextStation
           rescued = e
           Lifecycle.failure_from_exception(self.class, error_type, state, lang)
         end
+        Transactions.after_commit(self, state) if built.success?
+        built
       rescue StandardError => e
         Lifecycle.raise_unexpected(self, e, state, start_time)
       end
@@ -221,6 +223,8 @@ module NextStation
         execute_step(node, state)
       when :branch
         execute_branch(node, state)
+      when :transaction
+        Transactions.wrap(self.class) { execute_nodes(node.children, state) }
       when :wrapper
         handler = node.options[:handler]
         send(handler, node, state)

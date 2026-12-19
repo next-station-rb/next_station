@@ -9,6 +9,8 @@ module NextStation
   # - Takes the environment from `Rails.env`.
   # - Re-publishes events through ActiveSupport::Notifications, masking `config.filter_parameters` in the params
   #   (`config.next_station.active_support_notifications`).
+  # - Runs `transaction` blocks and `after_commit` callbacks with ActiveRecord, when the app uses it
+  #   (`config.next_station.active_record_transactions`).
   #
   # Both options are read when the app boots, so set them in `config/application.rb` or an environment file.
   # Anything set with `NextStation.configure` in `config/initializers` runs later and wins.
@@ -16,10 +18,19 @@ module NextStation
     config.next_station = ActiveSupport::OrderedOptions.new
     config.next_station.rails_logger = true
     config.next_station.active_support_notifications = true
+    config.next_station.active_record_transactions = true
 
     initializer 'next_station.configure' do |app|
       NextStation.config.environment = ::Rails.env.to_s
       NextStation.config.logger = ::Rails.logger if app.config.next_station.rails_logger
+    end
+
+    initializer 'next_station.transactions' do |app|
+      next unless app.config.next_station.active_record_transactions && defined?(::ActiveRecord::Railtie)
+
+      require 'next_station/transactions/active_record_adapter'
+      # The lambda keeps ActiveRecord::Base unloaded until the first transaction, as Rails expects.
+      NextStation.config.transaction_adapter ||= Transactions::ActiveRecordAdapter.new(-> { ::ActiveRecord::Base })
     end
 
     config.after_initialize do |app|

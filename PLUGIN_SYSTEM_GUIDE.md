@@ -413,21 +413,21 @@ end
 
 ### 3. Using DSL Wrappers in the Process Block
 
-DSL methods provided by the plugin's `DSL` module allow you to wrap steps or groups of steps, providing powerful flow control or automatic behavior (like transactions or logging).
+DSL methods provided by the plugin's `DSL` module allow you to wrap steps or groups of steps, providing powerful flow control or automatic behavior (like timing or locking).
 
 ```ruby
 class UpdateOrder < NextStation::Operation
-  plugin :transactional # This plugin provides the `transaction` block
+  plugin :timing # This plugin provides the `timed` block
 
   process do
     step :validate
-    
-    # Everything inside this block is wrapped in a DB transaction
-    transaction do
+
+    # The steps inside this block are measured together
+    timed :fulfillment do
       step :update_stock
       step :capture_payment
     end
-    
+
     step :notify_user
   end
 end
@@ -453,77 +453,47 @@ end
 
 ---
 
-## Example: ActiveRecord Transaction Plugin
+## Example: Timing Wrapper Plugin
 
-This plugin wraps a group of steps in a database transaction.
+This plugin measures how long a group of steps takes and stores it in the state. (Transactions are built into
+NextStation since 1.0: see `transaction` and `after_commit` in the README. A core DSL method wins over a plugin
+DSL method with the same name.)
 
 ```ruby
-module NextStation
-  module Plugins
-    module Transactional
-      module DSL
-        def transaction(&block)
-          add_child(
-            NextStation::Operation::Node.new(
-              :wrapper, 
-              nil, 
-              { handler: :run_transaction }, 
-              &block
-            )
-          )
-        end
-      end
-      
-      module InstanceMethods
-        def run_transaction(node, state)
-          ActiveRecord::Base.transaction do
-            execute_nodes(node.children, state)
-          end
-        rescue ActiveRecord::Rollback
-          # The operation flow will stop because steps inside 
-          # are executed within execute_nodes.
-          state
-        end
-      end
-      
-      module State
-        def in_transaction?
-          # You could implement logic to check transaction depth
-          true 
-        end
-      end
-      
-      module Errors
-        def self.definitions
-          {
-            transaction_error: {
-              message: { en: "Transaction failed: %{message}" }
-            }
-          }
-        end
-      end
+module Timing
+  module DSL
+    def timed(label, &block)
+      add_child(NextStation::Operation::Node.new(:wrapper, nil, { handler: :run_timed, label: label }, &block))
     end
-    
-    register(:transactional, Transactional)
+  end
+
+  module InstanceMethods
+    def run_timed(node, state)
+      started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      execute_nodes(node.children, state)
+    ensure
+      elapsed = ((Process.clock_gettime(Process::CLOCK_MONOTONIC) - started) * 1000).round(2)
+      state[:timings] = (state[:timings] || {}).merge(node.options[:label] => elapsed)
+    end
   end
 end
+
+NextStation::Plugins.register(:timing, Timing)
 ```
 
 ### Usage:
 
 ```ruby
-class CreateUser < NextStation::Operation
-  plugin :transactional
+class Checkout < NextStation::Operation
+  plugin :timing
 
   process do
-    step :validate
-    transaction do
-      step :create_user
-      step :create_profile
+    timed :payment do
+      step :capture_payment
     end
-    step :send_welcome_email
+    step :done
   end
-  
+
   # ... step definitions ...
 end
 ```

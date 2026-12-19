@@ -6,6 +6,7 @@ require 'json'
 require 'stringio'
 require 'tmpdir'
 require 'rails'
+require 'active_record/railtie'
 require 'next_station'
 
 LOG = StringIO.new
@@ -35,6 +36,7 @@ puts JSON.generate(
   railtie_loaded: defined?(NextStation::Railtie) ? true : false,
   logger_is_rails_logger: NextStation.config.logger.equal?(Rails.logger),
   environment: NextStation.config.environment.current,
+  transaction_adapter: NextStation.config.transaction_adapter.class.name,
   log_lines: LOG.string.lines.map(&:chomp),
   events: events
 )

@@ -10,7 +10,9 @@ group :development do
   gem 'rubocop', require: false
 end
 
-# Only for the Rails integration specs, which boot an app in a separate process. The gem itself never requires Rails.
+# Only for the Rails and ActiveRecord integration specs. The gem itself never requires Rails.
 group :test do
+  gem 'activerecord', '>= 7.0', require: false
   gem 'railties', '>= 7.0', require: false
+  gem 'sqlite3', require: false, platforms: :mri
 end

@@ -126,6 +126,35 @@ module NextStation
         exception_mappings.find { |klass, _type| exception.is_a?(klass) }&.last
       end
 
+      # Declares methods to call once the operation succeeded and its writes are committed: when the outermost
+      # transaction commits (also when this operation runs nested inside another one, or inside a transaction its
+      # caller opened), at once when there is none, and never after a Failure or a rollback.
+      #
+      # They are not steps: the result is already returned when they run, so they cannot turn it into a Failure.
+      # Use them for effects that cannot be undone (enqueue a job, send an email); keep them small, since an
+      # exception they raise reaches whoever committed. Each one receives the final state.
+      # @param method_names [Array<Symbol>] Instance methods, called in order (inherited ones first).
+      # @example
+      #   after_commit :enqueue_welcome_email
+      #
+      #   def enqueue_welcome_email(state)
+      #     WelcomeEmailJob.perform_later(state[:user].id)
+      #   end
+      def after_commit(*method_names)
+        raise ArgumentError, 'after_commit needs at least one method name' if method_names.empty?
+
+        invalid = method_names.reject { |name| name.is_a?(Symbol) }
+        raise ArgumentError, "after_commit expects method names (Symbols), got: #{invalid.inspect}" unless invalid.empty?
+
+        own_after_commit_callbacks.concat(method_names)
+      end
+
+      # @return [Array<Symbol>] Inherited callbacks first, then this class's own.
+      def after_commit_callbacks
+        inherited = superclass.respond_to?(:after_commit_callbacks) ? superclass.after_commit_callbacks : []
+        inherited + own_after_commit_callbacks
+      end
+
       # Defines the key in the state where the final result is stored.
       # @param key [Symbol]
       def result_at(key)
@@ -275,7 +304,7 @@ module NextStation
       # @return [Boolean]
       def has_step?(name, nodes = steps)
         nodes.any? do |node|
-          node.name == name || (node.type == :branch && has_step?(name, node.children))
+          node.name == name || (node.type != :step && has_step?(name, node.children))
         end
       end
 
@@ -335,6 +364,10 @@ module NextStation
 
       def own_exception_mappings
         @own_exception_mappings ||= []
+      end
+
+      def own_after_commit_callbacks
+        @own_after_commit_callbacks ||= []
       end
     end
   end

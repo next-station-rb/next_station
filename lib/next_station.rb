@@ -28,6 +28,9 @@ module NextStation
 
   # Raised when an error message template names a key that was not provided.
   class ErrorMessageError < Error; end
+
+  # Raised when a `transaction` block cannot run (no adapter) or was rolled back without a Failure.
+  class TransactionError < Error; end
 end
 
 require_relative 'next_station/version'
@@ -36,6 +39,7 @@ require_relative 'next_station/errors'
 require_relative 'next_station/plugins'
 require_relative 'next_station/state'
 require_relative 'next_station/result'
+require_relative 'next_station/transactions'
 require_relative 'next_station/operation'
 
 require_relative 'next_station/railtie' if defined?(::Rails::Railtie)

@@ -4,7 +4,7 @@ module NextStation
   class Operation
     # Represents a node in the operation's execution graph (step or branch).
     class Node
-      # @return [Symbol] The node type (:step, :branch, or :root).
+      # @return [Symbol] The node type (:step, :branch, :transaction, :wrapper or :root).
       attr_reader :type
       # @return [Symbol, nil] The name of the step.
       attr_reader :name
@@ -43,6 +43,15 @@ module NextStation
       # @yield The block defining steps inside the branch.
       def branch(condition, &block)
         @children << Node.new(:branch, nil, { condition: condition }, &block)
+      end
+
+      # Runs the steps inside the block in one database transaction (see NextStation::Transactions).
+      # A Failure or an exception inside rolls everything back; the steps after the block run once it committed.
+      # @yield The block defining steps inside the transaction.
+      def transaction(&block)
+        raise ArgumentError, 'transaction needs a block with steps' unless block
+
+        @children << Node.new(:transaction, nil, {}, &block)
       end
     end
   end

@@ -46,6 +46,10 @@ module NextStation
   # `Formatter::Console` in development and `Formatter::Json` anywhere else.
   setting :log_formatter, default: nil
 
+  # Runs `transaction` blocks and `after_commit` callbacks (see NextStation::Transactions). With Rails and
+  # ActiveRecord, the Railtie sets NextStation::Transactions::ActiveRecordAdapter.
+  setting :transaction_adapter, default: nil
+
   # Enable/disable default logging subscribers
   setting :logging_enabled, default: true
 

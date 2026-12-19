@@ -33,6 +33,10 @@ RSpec.describe 'NextStation::Railtie' do
       expect(JSON.parse(line.delete_prefix('[req-42] '))).to include('level' => 'INFO', 'message' => /completed operation/)
     end
 
+    it 'runs transactions with ActiveRecord' do
+      expect(report['transaction_adapter']).to eq('NextStation::Transactions::ActiveRecordAdapter')
+    end
+
     it 'never writes the params to the Rails log' do
       expect(report['log_lines'].join).not_to include('a@b.c')
     end

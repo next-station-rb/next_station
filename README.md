@@ -11,6 +11,7 @@ NextStation is a lightweight, flexible framework for building service objects (O
 - [Railway Pattern & Errors](#railway-pattern--errors)
 - [Input Validation (dry-validation)](#input-validation-dry-validation)
 - [Logging and Monitoring](#logging-and-monitoring)
+- [Transactions and after_commit](#transactions-and-after_commit)
 - [Dependency Injection](#dependency-injection)
 - [Nested Operations (Operation Composition)](#nested-operations-operation-composition)
 - [Plugin System](#plugin-system)
@@ -611,6 +612,77 @@ end
 - `step.stop`: Triggered after a step finishes. Includes `duration` and `state`.
 - `step.retry`: Triggered when a step fails and is about to be retried.
 
+## Transactions and after_commit
+
+An operation owns its transaction: it decides which steps are atomic, and its caller does not have to know.
+
+```ruby
+class CreateUser < NextStation::Operation
+  after_commit :enqueue_welcome_email
+
+  process do
+    step :validation
+    transaction do
+      step :create_user
+      step :create_profile
+    end
+    step :build_response # runs only once the transaction committed
+  end
+
+  def enqueue_welcome_email(state)
+    WelcomeEmailJob.perform_later(state[:user].id)
+  end
+end
+```
+
+Inside `transaction do ... end`:
+
+- A `Failure` (`error!`, a failed nested operation) rolls back every write of the block, and the operation returns
+  that `Failure`.
+- An unexpected exception rolls back and propagates. One declared with `rescue_from` rolls back and then becomes
+  a `Failure`.
+- Do not stop a block with `raise ActiveRecord::Rollback`: ActiveRecord swallows it, and the remaining steps would be
+  skipped silently. NextStation raises `NextStation::TransactionError` when it happens; use `error!` instead.
+- A nested operation with its own `transaction` runs in a savepoint. If its `Failure` reaches the parent through
+  `call_operation`, the parent fails too and everything is rolled back. If a step calls it directly and ignores the
+  `Failure`, only the nested operation's writes are undone.
+
+#### Steps after the block, or `after_commit`?
+
+- **Steps after the block** run once the block committed and are part of the railway: they can still return a
+  `Failure`. Use them for work that may fail and belongs to the result.
+- **`after_commit` callbacks** run when the *outermost* transaction commits: the operation's own, a parent
+  operation's when it runs nested, or one its caller opened (`ActiveRecord::Base.transaction do ... end` in a
+  controller). They never run after a `Failure` or a rollback, and they run at once when there is no transaction.
+  Use them for effects that cannot be undone: enqueue a job, send an email, call a webhook.
+
+`after_commit` callbacks are not steps: the result is already returned when they run, so they cannot turn it into a
+`Failure`. Each receives the final state. Keep them small (enqueue the job, do the work in it): an exception they
+raise reaches whoever committed, and is reported as `operation.error` when it happens inside `call`.
+
+Without `after_commit`, a job enqueued inside the block can still run after a rollback: in a Rails 8.0 app with
+`load_defaults 8.0`, ActiveJob's `enqueue_after_transaction_commit` is off, and `perform_later` inside a block that
+was rolled back still enqueued the job.
+
+#### Adapter
+
+The core does not know any database: `transaction` and `after_commit` go through `config.transaction_adapter`. With
+Rails and ActiveRecord, the Railtie sets `NextStation::Transactions::ActiveRecordAdapter` (ActiveRecord 7.2 or newer
+for `after_commit`). For a second database, or outside Rails:
+
+```ruby
+require 'next_station/transactions/active_record_adapter'
+
+NextStation.configure do |config|
+  config.transaction_adapter = NextStation::Transactions::ActiveRecordAdapter.new(-> { AnalyticsRecord })
+end
+```
+
+Any object with `transaction { ... }` (nested calls isolated, rolled back when an exception leaves the block) and
+`after_commit { ... }` (run after the outermost commit, at once outside a transaction) works, for Sequel or ROM for
+instance. Using `transaction` with no adapter raises `NextStation::TransactionError`; `after_commit` without an adapter
+runs right after a successful call.
+
 ## Dependency Injection
 
 NextStation includes a lightweight Dependency Injection (DI) system to help you decouple your operations from their external dependencies.
@@ -721,13 +793,13 @@ Enable plugins using the `plugin` macro:
 
 ```ruby
 
-class CreateUser < NextStation::Operation
-  plugin :transactional
+class Checkout < NextStation::Operation
+  plugin :timing # see PLUGIN_SYSTEM_GUIDE.md
 
   process do
     step :validate_inputs
-    transaction do
-      step :create_user_record
+    timed :payment do
+      step :capture_payment
     end
   end
 end
@@ -918,14 +990,16 @@ Railtie is loaded too. It:
 - takes the environment from `Rails.env`;
 - re-publishes every event through `ActiveSupport::Notifications` as `operation_start.next_station`,
   `operation_stop.next_station`, `operation_error.next_station`, `step_stop.next_station`, and so on, with
-  `config.filter_parameters` applied to the `:params` of the payload, so APMs and error trackers see operations.
+  `config.filter_parameters` applied to the `:params` of the payload, so APMs and error trackers see operations;
+- runs `transaction` blocks and `after_commit` callbacks with ActiveRecord, when the app uses it.
 
-Both behaviors can be turned off in `config/application.rb` (or an environment file; `config/initializers` is too late
-for these two options):
+Each one can be turned off in `config/application.rb` (or an environment file; `config/initializers` is too late for
+these options):
 
 ```ruby
 config.next_station.rails_logger = false                 # keep NextStation's own logger
 config.next_station.active_support_notifications = false # do not re-publish events
+config.next_station.active_record_transactions = false   # set config.transaction_adapter yourself
 ```
 
 Anything set with `NextStation.configure` in `config/initializers` runs after the Railtie and wins.
