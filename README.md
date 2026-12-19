@@ -987,7 +987,9 @@ slice's namespace; a subclass in the same slice inherits that configuration:
 - **I18n** (when the i18n gem is bundled): the slice's `"i18n"` component gives the locale of a call that gives none
   (set it per request with `i18n.with_locale(locale) { ... }`), and error messages can live in the slice's
   `config/i18n`, under the same keys as in Rails (see [I18n](#i18n)). An error type may then declare no message at
-  all. Validation messages still come from the gem (English and Spanish).
+  all. So can validation messages, under `next_station_validations`: they override the gem's English and Spanish
+  texts and can add languages, for the contracts of `validate_with do ... end` and the `NextStation::Contract`
+  classes defined in the slice. A slice reads its own files and the app's `config/i18n/shared`, as Hanami does.
 - **Transactions** (when hanami-db is bundled): `transaction` blocks and `after_commit` callbacks run on the slice's
   `"db.gateway"` with `NextStation::Transactions::SequelAdapter`. In a slice without a database, `transaction`
   raises `NextStation::TransactionError` and `after_commit` runs at once.
@@ -999,7 +1001,13 @@ es:
     errors:
       admin/operations/ban_user:
         banned: "La cuenta %{email} está bloqueada"
+  next_station_validations:
+    errors:
+      filled?: "no puede quedar vacío"   # overrides the gem's Spanish message in this slice
 ```
+
+Validation message files are read when the contract is defined, so a change needs a restart (Hanami's reloader
+restarts the process). Only YAML and JSON files are read for them, not a custom i18n backend.
 
 The first operation also sets what is global to the app, unless `NextStation.configure` set it first: the
 environment comes from `Hanami.env`, and NextStation logs through the app's `"logger"` with

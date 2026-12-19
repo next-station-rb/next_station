@@ -38,7 +38,8 @@ below.
 - Rails generators: `next_station:install` and `next_station:operation`.
 - Hanami 3: `NextStation::Action` renders results from Hanami actions, as `NextStation::Controller` does in Rails.
 - Hanami 3 integration (`NextStation::HanamiExtension`): each operation takes the i18n and the database of its slice;
-  the app's environment and logger are used unless configured.
+  the app's environment and logger are used unless configured. Error and validation messages can live in each
+  slice's `config/i18n`.
 - `Transactions::SequelAdapter`, for Sequel, ROM SQL and Hanami DB.
 - Per operation `transaction_adapter` and i18n backend, inherited by subclasses.
 - `config.structured_logging`: lines reach the logger as a message plus keywords (dry-logger, SemanticLogger).

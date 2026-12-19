@@ -297,7 +297,7 @@ module NextStation
       def validate_with(contract_or_block = nil, &block)
         require 'dry-validation'
         @validation_contract_class = if block_given?
-                                       Class.new(NextStation::Contract) { instance_eval(&block) }
+                                       build_contract(&block)
                                      elsif contract_or_block.is_a?(Class) && contract_or_block < Dry::Validation::Contract
                                        contract_or_block
                                      else
@@ -437,6 +437,14 @@ module NextStation
       end
 
       private
+
+      # The contract of `validate_with do ... end`, with the validation messages of the operation's i18n backend.
+      def build_contract(&block)
+        contract = Class.new(NextStation::Contract)
+        Localization.add_validation_load_paths(contract.config.messages, Localization.backend_for(self))
+        contract.instance_eval(&block)
+        contract
+      end
 
       # Whether error messages may live in an i18n backend, so the check of the default locale waits until an
       # error is built.

@@ -11,8 +11,9 @@ module NextStation
   # class) defined in the namespace of a slice is configured for that slice when it is first subclassed there:
   #
   # - its i18n backend is the slice's `"i18n"` component (when the i18n gem is bundled): the slice's current locale
-  #   is the locale of a call that gives none, and error messages can live under `next_station.errors` in the
-  #   slice's `config/i18n` (`config.i18n`);
+  #   is the locale of a call that gives none, error messages can live under `next_station.errors` in the slice's
+  #   `config/i18n`, and validation messages under `next_station_validations` (`config.i18n`). The same goes for a
+  #   NextStation::Contract defined in a slice;
   # - its `transaction` blocks and `after_commit` callbacks run on the slice's `"db.gateway"` (when hanami-db is
   #   bundled), through {Transactions::SequelAdapter} (`config.transactions`).
   #
@@ -56,9 +57,22 @@ module NextStation
         value if value.is_a?(String)
       end
 
+      # The slice's translation files, as Hanami finds them (the app's shared ones first, then the slice's), for
+      # the validation messages. Ruby files are left out: dry-schema reads YAML (and JSON) only.
+      # @return [Array<String>]
+      def validation_load_paths
+        i18n = @slice.config.i18n
+        files = expand(i18n.shared_load_path, @slice.app.root) + expand(i18n.load_path, @slice.root)
+        files.uniq.grep(/\.(ya?ml|json)\z/)
+      end
+
       private
 
       def component = @slice['i18n']
+
+      def expand(patterns, root)
+        Array(patterns).flat_map { |pattern| Dir.glob(File.expand_path(pattern.to_s, root.to_s)) }.sort
+      end
     end
 
     # Configures the operations and error classes defined in a slice (see {HanamiExtension.configure_class}).
@@ -76,14 +90,16 @@ module NextStation
     class << self
       # Configures a class defined in a slice's namespace. A subclass defined in the same slice as its parent
       # inherits the parent's configuration instead.
-      # @param klass [Class] A NextStation::Operation or NextStation::Errors subclass.
+      # @param klass [Class] A NextStation::Operation, NextStation::Errors or NextStation::Contract subclass.
       # @return [void]
       def configure_class(klass)
         slice = slice_for(klass)
         return if slice.nil? || slice.equal?(slice_for(klass.superclass))
 
         configure_app(slice.app)
-        klass.i18n_backend = SliceI18n.new(slice) if config.i18n && ::Hanami.bundled?('i18n')
+        return configure_contract(klass, slice) if klass <= NextStation::Contract
+
+        klass.i18n_backend = SliceI18n.new(slice) if i18n?
         configure_transactions(klass, slice) if klass.respond_to?(:transaction_adapter=)
       end
 
@@ -111,6 +127,12 @@ module NextStation
         end
       end
 
+      def i18n? = config.i18n && ::Hanami.bundled?('i18n')
+
+      def configure_contract(contract_class, slice)
+        Localization.add_validation_load_paths(contract_class.config.messages, SliceI18n.new(slice)) if i18n?
+      end
+
       def configure_logger(settings, app)
         settings.logger = app['logger']
         settings.structured_logging = true unless settings.configured?(:structured_logging)
@@ -132,3 +154,4 @@ end
 
 NextStation::Operation.singleton_class.prepend(NextStation::HanamiExtension::InheritedHook)
 NextStation::Errors.singleton_class.prepend(NextStation::HanamiExtension::InheritedHook)
+NextStation::Contract.singleton_class.prepend(NextStation::HanamiExtension::InheritedHook)

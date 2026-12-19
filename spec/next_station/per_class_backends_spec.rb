@@ -2,6 +2,8 @@
 
 require 'spec_helper'
 require_relative '../support/fake_transaction_adapter'
+require 'delegate'
+require 'tmpdir'
 
 RSpec.describe 'Per operation i18n backend and transaction adapter' do
   # The smallest i18n backend: translations in a Hash, a current locale, no fallbacks.
@@ -92,6 +94,62 @@ RSpec.describe 'Per operation i18n backend and transaction adapter' do
 
       expect { shared.error_type(:taken) }.not_to raise_error
       expect { Class.new(NextStation::Errors).error_type(:taken) }.to raise_error(NextStation::MissingTranslationError)
+    end
+  end
+
+  describe 'validation_load_paths' do
+    let(:messages_file) do
+      path = File.join(Dir.mktmpdir, 'validations.yml')
+      File.write(path, <<~YAML)
+        es:
+          next_station_validations:
+            errors:
+              filled?: "no puede quedar vacío"
+        fr:
+          next_station_validations:
+            errors:
+              filled?: "doit être rempli"
+      YAML
+      path
+    end
+
+    let(:backend_with_files) do
+      files = [messages_file]
+      Class.new(SimpleDelegator) { define_method(:validation_load_paths) { files } }.new(backend)
+    end
+
+    let(:sign_up_with_contract) do
+      configured = backend_with_files
+      Class.new(NextStation::Operation) do
+        self.i18n_backend = configured
+        validate_with { params { required(:name).filled(:string) } }
+        process do
+          step :validation
+          step :done
+        end
+        def done(state) = state.tap { state[:result] = :ok }
+      end
+    end
+
+    def details(operation, locale)
+      operation.new.call({ name: '' }, locale: locale).error.details
+    end
+
+    it 'overrides the gem messages and adds languages' do
+      expect(details(sign_up_with_contract, :es)).to eq(name: ['no puede quedar vacío'])
+      expect(details(sign_up_with_contract, :fr)).to eq(name: ['doit être rempli'])
+      expect(details(sign_up_with_contract, :en)).to eq(name: ['must be filled'])
+    end
+
+    it 'leaves the contracts of other operations alone' do
+      other = Class.new(NextStation::Operation) do
+        validate_with { params { required(:name).filled(:string) } }
+        process do
+          step :validation
+        end
+      end
+
+      expect(details(other, :es)).to eq(name: ['debe estar lleno'])
     end
   end
 

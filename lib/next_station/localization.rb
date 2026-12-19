@@ -178,6 +178,19 @@ module NextStation
       messages.load_paths << TRANSLATIONS_PATH
     end
 
+    # Adds the validation message files of an i18n backend (its optional `validation_load_paths`) to a contract's
+    # messages, after the gem's, so they override its texts and can add languages. Only with the gem's YAML
+    # messages: with `config.i18n` they all come from `I18n.load_path`.
+    # @param messages [Dry::Configurable::Config] A contract's `config.messages`.
+    # @param backend [#validation_load_paths, nil]
+    def add_validation_load_paths(messages, backend)
+      return if i18n? || !backend.respond_to?(:validation_load_paths)
+
+      paths = backend.validation_load_paths
+      # A new Set: the current one may be shared with the parent contract's config.
+      messages.load_paths = messages.load_paths + paths unless paths.empty?
+    end
+
     # @param messages [Dry::Configurable::Config]
     def use_i18n_validation_messages(messages)
       install_i18n_translations

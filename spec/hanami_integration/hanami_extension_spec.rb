@@ -12,7 +12,8 @@ RSpec.describe 'NextStation::HanamiExtension' do
     output, status = Open3.capture2e(env, RbConfig.ruby, '-I', lib, script)
     raise "Hanami probe failed:\n#{output}" unless status.success?
 
-    JSON.parse(output.lines.last)
+    # The child's output has no locale encoding to go by; the probe writes UTF-8 (accented messages).
+    JSON.parse(output.force_encoding(Encoding::UTF_8).lines.last)
   end
 
   before do
@@ -37,6 +38,13 @@ RSpec.describe 'NextStation::HanamiExtension' do
       expect(report).to include('default_locale_message' => 'There is already an account for taken@x.io',
                                 'slice_locale_message' => 'Ya existe una cuenta con taken@x.io',
                                 'admin_message' => 'Cuenta bloqueada')
+    end
+
+    it 'takes validation messages from the slice translations, the shared ones included' do
+      expect(report['validation']).to eq(
+        'app_es' => ['no puede quedar vacío'], 'app_fr' => ['must be filled'],
+        'admin_es' => ['no puede quedar vacío'], 'admin_fr' => ['doit être rempli'], 'admin_en' => ['must be filled']
+      )
     end
 
     it 'runs transactions on the slice database and after_commit once it commits' do

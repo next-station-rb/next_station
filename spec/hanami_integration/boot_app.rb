@@ -22,6 +22,13 @@ write 'config/i18n/es.yml', <<~YAML
         probe/operations/sign_up:
           email_taken: "Ya existe una cuenta con %{email}"
 YAML
+# Shared translations reach every slice.
+write 'config/i18n/shared/es.yml', <<~YAML
+  es:
+    next_station_validations:
+      errors:
+        filled?: "no puede quedar vacío"
+YAML
 write 'config/i18n/en.yml', <<~YAML
   en:
     next_station:
@@ -34,6 +41,12 @@ write 'slices/admin/config/i18n/es.yml', <<~YAML
     next_station:
       errors:
         banned: "Cuenta bloqueada"
+YAML
+write 'slices/admin/config/i18n/fr.yml', <<~YAML
+  fr:
+    next_station_validations:
+      errors:
+        filled?: "doit être rempli"
 YAML
 # Hanami registers the db provider of a slice that has a config/db dir.
 FileUtils.mkdir_p(File.join(ROOT, 'config/db'))
@@ -91,6 +104,11 @@ module Probe
     end
 
     class Child < SignUp; end
+
+    class Rename < NextStation::Operation
+      validate_with { params { required(:name).filled(:string) } }
+      process { step :validation }
+    end
   end
 end
 
@@ -117,6 +135,17 @@ module Admin
 
   class SharedErrors < NextStation::Errors
     error_type :suspended
+  end
+
+  class RenameContract < NextStation::Contract
+    params { required(:name).filled(:string) }
+  end
+
+  module Operations
+    class Rename < NextStation::Operation
+      validate_with RenameContract
+      process { step :validation }
+    end
   end
 end
 
@@ -160,5 +189,14 @@ remind = []
 Admin::Operations::Remind.new.call({}, notified: remind)
 report[:admin_after_commit] = remind
 report[:log] = LOG.string.lines.map { |line| JSON.parse(line) }.select { |line| line['event'] }
+
+validation = ->(operation, locale) { operation.new.call({ name: '' }, locale: locale).error.details[:name] }
+report[:validation] = {
+  app_es: validation.call(Probe::Operations::Rename, :es),
+  app_fr: validation.call(Probe::Operations::Rename, :fr),
+  admin_es: validation.call(Admin::Operations::Rename, :es),
+  admin_fr: validation.call(Admin::Operations::Rename, :fr),
+  admin_en: validation.call(Admin::Operations::Rename, :en)
+}
 
 puts JSON.generate(report)
