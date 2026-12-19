@@ -363,14 +363,25 @@ module NextStation
 
       # Convenience method to instantiate and call the operation.
       #
-      # Params may also be given without braces, as with {Operation#call}; `deps:` is then not a param.
+      # As with {Operation#call}, keywords without braces are the params when no params Hash comes first, and the
+      # context when one does. `deps:` is never a param.
       # @example CreateUser.call(email: 'a@b.c')
+      # @example CreateUser.call({ email: 'a@b.c' }, locale: :es)
       # @example CreateUser.call({ email: 'a@b.c' }, { locale: :es }, deps: { mailer: FakeMailer.new })
       # @param params [Hash, #to_h, nil]
-      # @param context [Hash]
+      # @param context [Hash, nil]
       # @param deps [Hash] See {Operation#initialize}.
-      def call(params = nil, context = {}, deps: {}, **inline_params)
-        new(deps: deps).call(params || inline_params, context)
+      # @raise [ArgumentError] When a context Hash and context keywords are both given.
+      def call(params = nil, context = nil, deps: {}, **keywords)
+        if params.nil?
+          params = keywords
+        elsif context && !keywords.empty?
+          raise ArgumentError, "#{name || 'The operation'}.call got a context Hash and context keywords " \
+                               "(#{keywords.keys.inspect}); give the context once"
+        else
+          context ||= keywords
+        end
+        new(deps: deps).call(params, context || {})
       end
 
       # Enables a plugin for the operation and its subclasses. Enabling one the operation already has (for

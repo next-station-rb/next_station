@@ -27,7 +27,7 @@ errors, validation with dry-validation, and optional Rails integration.
 
 ## Installation
 
-Add this line to your application's Gemfile and run `bundle install`:
+NextStation needs Ruby 4.0 or newer. Add this line to your application's Gemfile and run `bundle install`:
 
 ```ruby
 gem 'next_station'
@@ -953,4 +953,4 @@ The groups, macros and flagged calls are in [config/rubocop.yml](config/rubocop.
 
 ## License
 
-TBD
+MIT, see [LICENSE.txt](LICENSE.txt).

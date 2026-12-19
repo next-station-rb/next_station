@@ -1,0 +1,43 @@
+# Changelog
+
+## 1.0.0
+
+Requires Ruby 4.0 or newer. This release breaks the 0.x API in several places; the README describes every feature
+below.
+
+### Breaking changes
+
+- Operations are stateless: steps receive the `State` and return it, and an operation instance is frozen, so it can
+  be reused across requests and threads.
+- Unexpected exceptions are no longer turned into a `Failure`: they are published as `operation.error` and raised
+  again. Declare the expected ones with `rescue_from`.
+- Localization: the locale comes from `context[:locale]` (or `I18n.locale` with `config.i18n`), with fallbacks and
+  I18n lookup of error messages.
+- `call_operation` no longer passes the parent's injected dependencies to the child; give them with `deps:`.
+- `error!` raises an internal exception that is not a `StandardError`, so `rescue => e` in a step cannot swallow a
+  `Failure`.
+- A plugin's DSL is available only in the operations that enable it (and their subclasses).
+- Class level `step` and `branch` in a subclass are appended to the parent's steps; `process` replaces them unless
+  it calls `parent_steps`.
+- `logger` is a runtime dependency (a bundled gem since Ruby 4.0).
+
+### Added
+
+- `rescue_from` to turn expected exceptions into declared errors.
+- `transaction` blocks and `after_commit` callbacks, through a transaction adapter (ActiveRecord included).
+- Rails integration: Railtie, `NextStation::Controller`, ActiveSupport::Notifications bridge, logging through
+  `Rails.logger`.
+- Pattern matching on `Result`.
+- `call_operation` options: `deps:`, `on_failure:`, and `with_params:` as an optional Hash or lambda.
+- `call_id`, `parent_call_id`, `root_call_id` and `depth` in events and JSON log lines, to link nested calls.
+- OpenTelemetry: log lines carry the current `trace_id` and `span_id` whatever the gem load order, and
+  `config.tracing` opens spans for operations and steps.
+- Optional RuboCop cops: `NextStation/OperationLayout`, `NextStation/RedefinedOperationMacro` and
+  `NextStation/PublishLog`.
+- `NextStation.already_reported?` for error reporting hooks.
+
+### Fixed
+
+- Inheritance: live parent steps, dependencies and plugins; no duplicated plugins or `after_commit` callbacks;
+  `validate_with` called again rebuilds the contract; parent I18n keys apply to subclasses.
+- Nested operations: a child's validation error keeps its message; an unexpected exception is reported once.

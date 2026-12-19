@@ -131,7 +131,7 @@ RSpec.describe 'OpenTelemetry tracing' do
       Parent.call
 
       working = logs.find { |log| log['message'] == 'working' }
-      expect(working['span_id']).to eq(span_named('Child/work').hex_span_id)
+      expect(working['span_id']).to eq(span_named('Child/work').span_id.unpack1('H*'))
     end
 
     it 'marks a Failure as an error with its type, without recording an exception' do

@@ -2,19 +2,18 @@
 
 source 'https://rubygems.org'
 
-# Specify your gem's dependencies in next_station.gemspec
+# Runtime dependencies are in next_station.gemspec.
 gemspec
 
-group :development do
-  gem 'rspec'
-  gem 'rubocop', require: false
+group :development, :test do
+  gem 'rspec', '~> 3.13'
+  gem 'rubocop', '~> 1.93', require: false
 end
 
-# Only for the Rails and ActiveRecord integration specs. The gem itself never requires Rails.
+# Only for the integration specs. The gem itself never requires Rails nor OpenTelemetry.
 group :test do
-  gem 'activerecord', '>= 7.0', require: false
-  gem 'railties', '>= 7.0', require: false
-  gem 'sqlite3', require: false, platforms: :mri
-  # Only for the tracing specs. The gem itself never requires OpenTelemetry.
-  gem 'opentelemetry-sdk', require: false
+  gem 'activerecord', '~> 8.1', require: false
+  gem 'opentelemetry-sdk', '~> 1.14', require: false
+  gem 'railties', '~> 8.1', require: false
+  gem 'sqlite3', '~> 2.10', require: false
 end
