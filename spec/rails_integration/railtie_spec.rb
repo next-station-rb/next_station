@@ -2,17 +2,12 @@
 
 require 'spec_helper'
 require 'json'
-require 'open3'
-require 'rbconfig'
+require_relative '../support/subprocess'
 
 RSpec.describe 'NextStation::Railtie' do
+  # The app boots once per env for the whole run (see SpecSubprocess.report): the examples only read its report.
   def boot(env = {})
-    script = File.expand_path('boot_app.rb', __dir__)
-    lib = File.expand_path('../../lib', __dir__)
-    output, status = Open3.capture2e(env, RbConfig.ruby, '-I', lib, script)
-    raise "Rails probe failed:\n#{output}" unless status.success?
-
-    JSON.parse(output.lines.last)
+    SpecSubprocess.report(File.expand_path('boot_app.rb', __dir__), env)
   end
 
   before do

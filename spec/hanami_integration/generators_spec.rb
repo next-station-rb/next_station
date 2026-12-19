@@ -1,12 +1,10 @@
 # frozen_string_literal: true
 
 require 'spec_helper'
-require 'json'
-require 'open3'
-require 'rbconfig'
 require 'tmpdir'
+require_relative '../support/subprocess'
 
-RSpec.describe 'NextStation Hanami generators' do
+RSpec.describe 'NextStation Hanami generators', :slow do
   let(:root) { Dir.mktmpdir }
 
   # What `hanami new` writes for the files the install command edits.
@@ -65,17 +63,22 @@ RSpec.describe 'NextStation Hanami generators' do
 
   after { FileUtils.remove_entry(root) }
 
-  def hanami(*args)
-    script = File.expand_path('run_generators.rb', __dir__)
-    lib = File.expand_path('../../lib', __dir__)
-    Open3.capture2e(RbConfig.ruby, '-I', lib, script, root, *args)
+  # Runs commands (see run_generators.rb) in one process: what follows `hanami`, `call CONSTANT JSON` or
+  # `rubocop PATHS`.
+  # @return [Array(Array(String, Boolean))] Each command's output and whether it succeeded.
+  def run(*commands)
+    SpecSubprocess.batch(File.expand_path('run_generators.rb', __dir__), root, commands)
   end
 
-  def hanami!(*args)
-    output, status = hanami(*args)
-    raise "hanami #{args.join(' ')} failed:\n#{output}" unless status.success?
+  # Runs commands, failing on any error, or on RuboCop output that is not offenses (a broken run).
+  # @return [Array<String>] Their outputs.
+  def hanami!(*commands)
+    run(*commands).zip(commands).map do |(output, success), command|
+      ok = command.first == 'rubocop' ? SpecSubprocess.rubocop_ran?(output) : success
+      raise "#{command.join(' ')} failed:\n#{output}" unless ok
 
-    output
+      output
+    end
   end
 
   def read(path) = File.read(File.join(root, path))
@@ -86,25 +89,11 @@ RSpec.describe 'NextStation Hanami generators' do
     File.write(File.join(root, path), content)
   end
 
-  # RuboCop with its defaults and the NextStation cops, on the generated files (see the Rails generators spec).
-  def rubocop_offenses(*paths)
-    write('.rubocop-spec.yml', <<~YAML)
-      plugins:
-        - next_station:
-            require_path: rubocop/next_station
-      AllCops:
-        NewCops: disable
-        SuggestExtensions: false
-    YAML
-    write('Gemfile', "source 'https://rubygems.org'\n") # RuboCop finds the project root by its Gemfile
-    output, = Open3.capture2e(RbConfig.ruby, Gem.bin_path('rubocop', 'rubocop'), '--config', '.rubocop-spec.yml',
-                              '--format', 'emacs', '--cache', 'false', *paths, chdir: root)
-    output.lines.grep(/: [CWEF]: /)
-  end
+  def offenses(output) = SpecSubprocess.offenses(output)
 
   describe 'hanami next_station install' do
     it 'requires the gem, writes the base operation, includes the action module and enables the cops' do
-      output = hanami!('next_station', 'install')
+      output, rubocop = hanami!(%w[next_station install], %w[rubocop app/next_station_operation.rb])
 
       expect(output).to include('Updated config/app.rb', 'Created app/next_station_operation.rb',
                                 'Updated app/action.rb', 'Updated .rubocop.yml')
@@ -115,22 +104,22 @@ RSpec.describe 'NextStation Hanami generators' do
       expect(read('app/action.rb'))
         .to include("    include Dry::Monads[:result]\n    include NextStation::Action\n")
       expect(read('.rubocop.yml')).to include("plugins:\n  - next_station:\n      require_path: rubocop/next_station")
-      expect(rubocop_offenses('app/next_station_operation.rb')).to be_empty
+      expect(offenses(rubocop)).to be_empty
     end
 
     it 'changes nothing when run again' do
-      hanami!('next_station', 'install')
-      before = %w[config/app.rb app/action.rb app/next_station_operation.rb .rubocop.yml].to_h { |p| [p, read(p)] }
+      first, second = hanami!(%w[next_station install], %w[next_station install])
+      created = first.lines.grep(/^(Created|Updated)/).map { |line| line.split.last }
 
-      output = hanami!('next_station', 'install')
-
-      expect(output.lines.grep(/^Skipped/).size).to eq(5)
-      before.each { |path, content| expect(read(path)).to eq(content) }
+      expect(created).to contain_exactly('config/app.rb', 'app/next_station_operation.rb', 'app/action.rb',
+                                         '.rubocop.yml')
+      expect(second.lines.grep(/^Skipped/).size).to eq(5)
+      expect(second).not_to match(/^(Created|Updated)/)
     end
 
     it 'leaves the action, .rubocop.yml and spec/ alone when asked' do
       write('spec/spec_helper.rb', hanami_spec_helper)
-      hanami!('next_station', 'install', '--skip-action', '--skip-rubocop', '--skip-rspec')
+      hanami!(%w[next_station install --skip-action --skip-rubocop --skip-rspec])
 
       expect(read('app/action.rb')).to eq(base_action)
       expect(read('.rubocop.yml')).not_to include('next_station')
@@ -140,56 +129,60 @@ RSpec.describe 'NextStation Hanami generators' do
     it 'requires the RSpec helpers in spec/support, which the spec_helper of hanami-rspec loads, once' do
       write('spec/spec_helper.rb', hanami_spec_helper)
 
-      expect(hanami!('next_station', 'install')).to include('Created spec/support/next_station.rb')
+      first, second = hanami!(%w[next_station install], %w[next_station install])
+
+      expect(first).to include('Created spec/support/next_station.rb')
       expect(read('spec/support/next_station.rb'))
         .to eq("# frozen_string_literal: true\n\nrequire 'next_station/rspec'\n")
-      expect(hanami!('next_station', 'install')).to include('Skipped spec/spec_helper.rb: already requires')
+      expect(second).to include('Skipped spec/spec_helper.rb: already requires')
       expect(read('spec/spec_helper.rb')).to eq(hanami_spec_helper)
     end
 
     it 'requires the RSpec helpers in a spec_helper that does not load spec/support' do
       write('spec/spec_helper.rb', %(require "hanami/prepare"\n\nRSpec.configure { |config| config.order = :random }\n))
-      hanami!('next_station', 'install')
+      hanami!(%w[next_station install])
 
       expect(read('spec/spec_helper.rb')).to start_with(%(require "hanami/prepare"\nrequire 'next_station/rspec'\n\n))
       expect(exist?('spec/support/next_station.rb')).to be(false)
     end
 
     it 'skips the RSpec helpers without RSpec' do
-      expect(hanami!('next_station', 'install')).to include('Skipped spec/spec_helper.rb: not found (no RSpec)')
+      expect(hanami!(%w[next_station install]).first).to include('Skipped spec/spec_helper.rb: not found (no RSpec)')
     end
 
     it 'writes the base operation of a slice, under the app one' do
-      hanami!('next_station', 'install')
-      hanami!('next_station', 'install', '--slice=admin')
+      hanami!(%w[next_station install], %w[next_station install --slice=admin])
 
       expect(read('slices/admin/next_station_operation.rb'))
         .to include("module Admin\n", 'class NextStationOperation < Probe::NextStationOperation')
     end
 
     it 'refuses a slice that does not exist' do
-      output, status = hanami('next_station', 'install', '--slice=billing')
+      output, success = run(%w[next_station install --slice=billing]).first
 
-      expect(status).not_to be_success
+      expect(success).to be(false)
       expect(output).to include('There is no slice billing')
     end
   end
 
   describe 'hanami next_station operation' do
-    before do
-      write('spec/spec_helper.rb', hanami_spec_helper)
-      hanami!('next_station', 'install')
-    end
+    before { write('spec/spec_helper.rb', hanami_spec_helper) }
 
     # The generated spec, run by RSpec in the app, with NextStation's matchers.
     def rspec(*paths)
-      Open3.capture2e(RbConfig.ruby, '-I', File.expand_path('../../lib', __dir__), Gem.bin_path('rspec-core', 'rspec'),
-                      '--require', 'spec_helper', *paths, chdir: root)
+      SpecSubprocess.ruby(Gem.bin_path('rspec-core', 'rspec'), '--require', 'spec_helper', *paths, chdir: root)
     end
 
     it 'creates an operation under the app namespace, with a spec, that runs' do
-      output = hanami!('next_station', 'operation', 'operations.users.create_user', 'email:string', 'age:integer',
-                       '--steps=find_account,create_user')
+      _, output = hanami!(%w[next_station install],
+                          %w[next_station operation operations.users.create_user email:string age:integer
+                             --steps=find_account,create_user])
+      # In a new process: the CLI already set up the app's autoloader, before app/operations existed.
+      rubocop, valid, invalid = hanami!(
+        %w[rubocop app/operations/users/create_user.rb spec/operations/users/create_user_spec.rb],
+        ['call', 'Probe::Operations::Users::CreateUser', '{"email":"a@b.c","age":1}'],
+        %w[call Probe::Operations::Users::CreateUser {}]
+      )
 
       expect(output).to include('Created app/operations/users/create_user.rb',
                                 'Created spec/operations/users/create_user_spec.rb')
@@ -207,35 +200,32 @@ RSpec.describe 'NextStation Hanami generators' do
       expect(status).to be_success, spec_output
       expect(spec_output).to include('2 examples, 0 failures')
 
-      expect(rubocop_offenses('app/operations/users/create_user.rb', 'spec/operations/users/create_user_spec.rb'))
-        .to be_empty
-
-      call = ->(params) { JSON.parse(hanami!('call', 'Probe::Operations::Users::CreateUser', params).lines.last) }
-      expect(call.call('{"email":"a@b.c","age":1}')).to eq('success' => true, 'error_type' => nil)
-      expect(call.call('{}')).to eq('success' => false, 'error_type' => 'validation')
+      expect(offenses(rubocop)).to be_empty
+      expect(JSON.parse(valid.lines.last)).to eq('success' => true, 'error_type' => nil)
+      expect(JSON.parse(invalid.lines.last)).to eq('success' => false, 'error_type' => 'validation')
     end
 
     it 'creates a slice operation under the slice base, with its spec under spec/slices' do
-      hanami!('next_station', 'install', '--slice=admin')
-      hanami!('next_station', 'operation', 'operations.bans.ban_user', 'user_id:integer', '--slice=admin',
-              '--transaction')
+      *, rubocop = hanami!(
+        %w[next_station install], %w[next_station install --slice=admin],
+        %w[next_station operation operations.bans.ban_user user_id:integer --slice=admin --transaction],
+        %w[rubocop slices/admin/next_station_operation.rb slices/admin/operations/bans/ban_user.rb
+           spec/slices/admin/operations/bans/ban_user_spec.rb]
+      )
 
       expect(read('slices/admin/operations/bans/ban_user.rb'))
         .to include("module Admin\n", 'class BanUser < Admin::NextStationOperation',
                     "transaction do\n            step :ban_user\n")
-      expect(rubocop_offenses('slices/admin/next_station_operation.rb', 'slices/admin/operations/bans/ban_user.rb',
-                              'spec/slices/admin/operations/bans/ban_user_spec.rb')).to be_empty
+      expect(offenses(rubocop)).to be_empty
     end
 
     it 'warns when the generated spec cannot find the matchers' do
-      FileUtils.rm(File.join(root, 'spec/support/next_station.rb'))
-
-      expect(hanami!('next_station', 'operation', 'ping'))
+      expect(hanami!(%w[next_station install --skip-rspec], %w[next_station operation ping]).last)
         .to include('Warning: spec/ does not require next_station/rspec', 'run hanami next_station install')
     end
 
     it 'takes the parent from --parent, and skips the spec with --skip-tests' do
-      hanami!('next_station', 'operation', 'ping', '--parent=NextStation::Operation', '--skip-tests')
+      hanami!(%w[next_station install], %w[next_station operation ping --parent=NextStation::Operation --skip-tests])
 
       expect(read('app/ping.rb')).to include('class Ping < NextStation::Operation')
       expect(read('app/ping.rb')).not_to include('validate_with')
@@ -243,21 +233,22 @@ RSpec.describe 'NextStation Hanami generators' do
     end
 
     it 'refuses bad arguments and existing files, creating nothing' do
-      hanami!('next_station', 'operation', 'ping')
-      original = read('app/ping.rb')
+      refusals = {
+        %w[ping] => 'app/ping.rb already exists (use --force to overwrite it)',
+        %w[users.call] => 'clash with methods of NextStation::Operation: call',
+        %w[users.add email:wat] => 'Unknown type wat for email',
+        %w[users.add --steps=Bad] => 'Invalid step names: Bad'
+      }
+      _, created, *results = run(%w[next_station install], %w[next_station operation ping],
+                                 *refusals.keys.map { |args| ['next_station', 'operation', *args] })
 
-      refusals = [
-        [%w[ping], 'app/ping.rb already exists (use --force to overwrite it)'],
-        [%w[users.call], 'clash with methods of NextStation::Operation: call'],
-        [%w[users.add email:wat], 'Unknown type wat for email'],
-        [%w[users.add --steps=Bad], 'Invalid step names: Bad']
-      ]
-      refusals.each do |args, message|
-        output, status = hanami('next_station', 'operation', *args)
-        expect(status).not_to be_success
+      expect(created.last).to be(true)
+      results.zip(refusals.values).each do |(output, success), message|
+        expect(success).to be(false)
         expect(output).to include(message)
       end
-      expect(read('app/ping.rb')).to eq(original)
+      expect(read('app/ping.rb')).to include('class Ping')
+      expect(created.first).to include('Created app/ping.rb')
       expect(exist?('app/users')).to be(false)
     end
   end

@@ -199,6 +199,14 @@ When targeting JRuby compatibility and performance:
 - Use `it` blocks with clear, descriptive sentences.
 - Prefer `let` over instance variables.
 - Avoid excessive use of `before(:all)`; prefer `before(:each)`.
+
+### Slow specs
+- The generator specs are tagged `:slow`: they run the generators, RuboCop and RSpec in other processes. A plain
+  `bundle exec rspec` skips them; `SLOW=1 bundle exec rspec` runs everything, as CI does (it sets `CI`). Run them
+  whenever a change touches generators, templates, cops or `next_station/rspec`.
+- Integration probes run through `spec/support/subprocess.rb`: `SpecSubprocess.report` boots a probe app once per
+  env for the whole run, and `SpecSubprocess.batch` runs several commands in one process. Batch commands rather
+  than starting a process per command, and on JRuby the probes start with `--dev`.
 ### Modification of existing specs:
 If new behavior requires additional coverage:
 - Add new test files or new examples.

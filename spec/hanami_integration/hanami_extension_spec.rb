@@ -2,18 +2,12 @@
 
 require 'spec_helper'
 require 'json'
-require 'open3'
-require 'rbconfig'
+require_relative '../support/subprocess'
 
 RSpec.describe 'NextStation::HanamiExtension' do
+  # The app boots once per env for the whole run (see SpecSubprocess.report): the examples only read its report.
   def boot(env = {})
-    script = File.expand_path('boot_app.rb', __dir__)
-    lib = File.expand_path('../../lib', __dir__)
-    output, status = Open3.capture2e(env, RbConfig.ruby, '-I', lib, script)
-    raise "Hanami probe failed:\n#{output}" unless status.success?
-
-    # The child's output has no locale encoding to go by; the probe writes UTF-8 (accented messages).
-    JSON.parse(output.force_encoding(Encoding::UTF_8).lines.last)
+    SpecSubprocess.report(File.expand_path('boot_app.rb', __dir__), env)
   end
 
   before do
