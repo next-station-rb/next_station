@@ -103,6 +103,8 @@ NextStation/PublishLog:
   `config/rubocop.yml`, and to `Macros` of `NextStation/RedefinedOperationMacro` if a second call replaces the
   first. Keep the RuboCop section of the README in sync.
 - Operation examples in the README and the guides must follow the expected order, and log with `publish_log`.
+- So must the operations the Rails generators create (`lib/generators/next_station/`):
+  `spec/rails_integration/generators_spec.rb` runs RuboCop with the NextStation cops on them.
 
 ## 4. Thread Safety
 

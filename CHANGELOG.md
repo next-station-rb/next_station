@@ -34,6 +34,7 @@ below.
   `config.tracing` opens spans for operations and steps.
 - Optional RuboCop cops: `NextStation/OperationLayout`, `NextStation/RedefinedOperationMacro` and
   `NextStation/PublishLog`.
+- Rails generators: `next_station:install` and `next_station:operation`.
 - `NextStation.already_reported?` for error reporting hooks.
 
 ### Fixed

@@ -1,0 +1,23 @@
+# frozen_string_literal: true
+
+require 'rails_helper'
+
+RSpec.describe <%= class_name %> do
+  subject(:result) { described_class.call(params) }
+
+  let(:params) { <%= sample_params %> }
+
+  it 'succeeds' do
+    expect(result).to be_success
+  end
+<% unless params.empty? -%>
+
+  context 'without params' do
+    let(:params) { {} }
+
+    it 'fails validation' do
+      expect(result.error.type).to eq(:validation)
+    end
+  end
+<% end -%>
+end

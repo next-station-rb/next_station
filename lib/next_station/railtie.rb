@@ -12,6 +12,7 @@ module NextStation
   #   (`config.next_station.active_support_notifications`).
   # - Uses Rails I18n: `I18n.locale` is the locale of a call that gives none, error messages can live under
   #   `next_station.errors` in `config/locales`, and so can validation messages (`config.next_station.i18n`).
+  # - Offers the generators `next_station:install` and `next_station:operation` (lib/generators/next_station).
   # - Opens OpenTelemetry spans for operations and steps when `config.next_station.tracing` is true (off by
   #   default; see NextStation::Tracing).
   # - Makes NextStation::Controller available, to render results from controllers (include it yourself).

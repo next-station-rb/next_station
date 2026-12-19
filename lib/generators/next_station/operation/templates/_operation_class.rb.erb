@@ -1,0 +1,47 @@
+# Describe here the business process this operation runs.
+class <%= class_name.demodulize %> < <%= parent_class %>
+<% unless params.empty? -%>
+  validate_with do
+    params do
+<% params.each do |param| -%>
+      required(:<%= param.name %>).filled(:<%= param.dry_type %>)
+<% end -%>
+    end
+  end
+
+<% end -%>
+  errors do
+    # error_type :not_found do
+    #   message en: 'Nothing found for %{id}'
+    # end
+  end
+
+  process do
+<% unless params.empty? -%>
+    step :validation
+<% end -%>
+<% if transaction? -%>
+    transaction do
+<% step_names.each do |step| -%>
+      step :<%= step %>
+<% end -%>
+    end
+<% else -%>
+<% step_names.each do |step| -%>
+    step :<%= step %>
+<% end -%>
+<% end -%>
+  end
+<% step_names.each_with_index do |step, index| -%>
+
+  def <%= step %>(state)
+<% if index == step_names.size - 1 -%>
+    # Read state.params, stop with error!(type: ...) or log with publish_log(state, :info, '...').
+    state[:result] = nil # the value of the Success
+<% else -%>
+    # Read state.params, keep what the next steps need in state[...], or stop with error!(type: ...).
+<% end -%>
+    state
+  end
+<% end -%>
+end

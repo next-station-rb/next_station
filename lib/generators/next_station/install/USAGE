@@ -1,0 +1,6 @@
+Description:
+    Sets NextStation up in a Rails app: app/operations/application_operation.rb, the parent of the app's
+    operations; config/initializers/next_station.rb; and the NextStation cops in .rubocop.yml, when it exists.
+
+Example:
+    bin/rails generate next_station:install

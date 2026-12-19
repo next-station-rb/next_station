@@ -812,6 +812,69 @@ require 'next_station/active_support_notifications'
 NextStation::ActiveSupportNotifications.subscribe(filter: [:password])
 ```
 
+### Generators
+
+```bash
+bin/rails generate next_station:install
+```
+
+It creates `app/operations/application_operation.rb` (the parent of the app's operations, for shared plugins,
+dependencies and errors), `config/initializers/next_station.rb`, and enables the [RuboCop](#rubocop) cops in
+`.rubocop.yml` when the app has one (`--skip-rubocop` leaves it alone).
+
+```bash
+bin/rails generate next_station:operation Users::CreateUser email:string age:integer --steps find_account create_user
+```
+
+It creates `app/operations/users/create_user.rb`, in the order the cops expect, and its spec
+(`spec/operations/...`) or Minitest test (`test/operations/...`), following the app's test framework:
+
+```ruby
+module Users
+  # Describe here the business process this operation runs.
+  class CreateUser < ApplicationOperation
+    validate_with do
+      params do
+        required(:email).filled(:string)
+        required(:age).filled(:integer)
+      end
+    end
+
+    errors do
+      # error_type :not_found do
+      #   message en: 'Nothing found for %{id}'
+      # end
+    end
+
+    process do
+      step :validation
+      step :find_account
+      step :create_user
+    end
+
+    def find_account(state)
+      # Read state.params, keep what the next steps need in state[...], or stop with error!(type: ...).
+      state
+    end
+
+    def create_user(state)
+      # Read state.params, stop with error!(type: ...) or log with publish_log(state, :info, '...').
+      state[:result] = nil # the value of the Success
+      state
+    end
+  end
+end
+```
+
+- Params (`name:type`) become the contract and the `:validation` step. Types: `string`, `text`, `integer`, `float`,
+  `decimal`, `boolean`, `date`, `datetime`, `time`, `array`, `hash` (`string` when left out). Without params there
+  is no contract.
+- Steps default to one named after the operation. Names that would replace a method of the operation (`call`,
+  `send`, `validation`...) are refused.
+- `--transaction` puts the steps (not the validation) in a `transaction` block; `--parent` sets the parent class
+  (default: `ApplicationOperation` when it exists); `--test-framework rspec|test_unit` and `--skip-test` choose the
+  test file.
+
 ### Controllers
 
 `NextStation::Controller` renders results from a controller. The Railtie loads it; include it where you want it:

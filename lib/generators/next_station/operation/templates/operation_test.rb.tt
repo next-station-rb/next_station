@@ -1,0 +1,5 @@
+# frozen_string_literal: true
+
+require 'test_helper'
+
+<%= nested_definition('_operation_test_class.rb.erb') -%>

@@ -1,0 +1,11 @@
+class <%= class_name.demodulize %>Test < ActiveSupport::TestCase
+  test 'succeeds' do
+    assert_predicate <%= class_name %>.call(<%= sample_params %>), :success?
+  end
+<% unless params.empty? -%>
+
+  test 'fails validation without params' do
+    assert_equal :validation, <%= class_name %>.call({}).error.type
+  end
+<% end -%>
+end

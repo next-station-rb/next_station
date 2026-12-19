@@ -1,0 +1,9 @@
+# frozen_string_literal: true
+
+# The Railtie already logs through Rails.logger, uses Rails I18n and runs transactions with ActiveRecord (see
+# config.next_station in config/application.rb to turn those off). Anything set here wins over it.
+NextStation.configure do |config|
+  # config.logging_level = :debug        # also log every step
+  # config.missing_translation = :raise  # raise on a missing translation instead of falling back
+  # config.tracing = true                # OpenTelemetry spans for operations and steps
+end

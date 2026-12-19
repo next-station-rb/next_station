@@ -1,0 +1,5 @@
+# frozen_string_literal: true
+
+# The parent of the app's operations: plugins, dependencies, errors and rescue_from shared by all of them.
+class ApplicationOperation < NextStation::Operation
+end

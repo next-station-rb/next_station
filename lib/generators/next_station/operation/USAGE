@@ -1,0 +1,14 @@
+Description:
+    Creates an operation in app/operations, laid out in the order the NextStation cops expect, with a spec
+    (RSpec) or a test (Minitest).
+
+    Params given as name:type become a validate_with contract and a :validation step. Types: string, text,
+    integer, float, decimal, boolean, date, datetime, time, array, hash (string when left out).
+
+Examples:
+    bin/rails generate next_station:operation Users::CreateUser email:string age:integer
+
+        app/operations/users/create_user.rb
+        spec/operations/users/create_user_spec.rb (or test/operations/users/create_user_test.rb)
+
+    bin/rails generate next_station:operation Orders::Checkout cart_id:integer --steps reserve_stock charge --transaction
