@@ -21,6 +21,7 @@ errors, validation with dry-validation, and optional Rails integration.
 - [Result Value and Shape](#result-value-and-shape)
 - [Configuration](#configuration)
 - [Rails](#rails)
+- [RuboCop](#rubocop)
 - [License](#license)
 
 ## Installation
@@ -418,8 +419,6 @@ An operation owns its transaction: it decides which steps are atomic, and its ca
 
 ```ruby
 class CreateUser < NextStation::Operation
-  after_commit :enqueue_welcome_email
-
   process do
     step :validation
     transaction do
@@ -428,6 +427,8 @@ class CreateUser < NextStation::Operation
     end
     step :build_response # runs once the transaction committed
   end
+
+  after_commit :enqueue_welcome_email
 
   def enqueue_welcome_email(state)
     WelcomeEmailJob.perform_later(state[:user].id)
@@ -603,9 +604,9 @@ The value of a `Success` is `state[:result]`, or the key named with `result_at`:
 
 ```ruby
 class FindUser < NextStation::Operation
-  result_at :user
-
   process { step :find }
+
+  result_at :user
 
   def find(state)
     state[:user] = User.find(state.params[:id])
@@ -764,6 +765,62 @@ Users::CreateUser.new.call(params.require(:user).to_unsafe_h)
 
 Use `to_unsafe_h` only with operations that validate with a contract, and read `state.params` only after
 `step :validation`: before it, the params still hold every key the client sent.
+
+## RuboCop
+
+The gem ships two optional cops for operations. RuboCop is not a dependency of the gem, and
+`require 'next_station'` never loads them. Enable them in `.rubocop.yml` (RuboCop 1.72 or newer):
+
+```yaml
+plugins:
+  - next_station:
+      require_path: rubocop/next_station
+```
+
+`NextStation/OperationLayout` keeps the class level DSL in one order, so every operation reads the same way:
+
+1. `plugin`
+2. `depends`
+3. `validate_with`, `force_validation!`, `skip_validation!`
+4. `errors`
+5. `rescue_from`
+6. `process` (and class level `step`, `branch`)
+7. `after_commit`
+8. `result_at`, `result_schema`, `enforce_result_schema`, `disable_result_schema`
+
+It leaves calls it does not know (`include`, a plugin's own macros) where they are. `rubocop -a` sorts the
+macros, moving the comment lines right above each one with it.
+
+`NextStation/RedefinedOperationMacro` flags a second `process`, `validate_with`, `result_at` or `result_schema`,
+which would replace the first one, and class level `step` or `branch` next to a `process` block.
+
+Both cops check direct subclasses of `NextStation::Operation` and `ApplicationOperation`. Add your own base
+classes, or change the order:
+
+```yaml
+NextStation/OperationLayout:
+  BaseClasses:
+    - NextStation::Operation
+    - ApplicationOperation
+    - Billing::BaseOperation
+  ExpectedOrder:
+    - plugins
+    - dependencies
+    - validation
+    - errors
+    - rescues
+    - process
+    - callbacks
+    - result
+
+NextStation/RedefinedOperationMacro:
+  BaseClasses:
+    - NextStation::Operation
+    - ApplicationOperation
+    - Billing::BaseOperation
+```
+
+The groups and their macros are in [config/rubocop.yml](config/rubocop.yml).
 
 ## License
 

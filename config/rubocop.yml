@@ -1,0 +1,63 @@
+# Default configuration of the NextStation RuboCop plugin.
+# Enable it in an app's .rubocop.yml:
+#
+#   plugins:
+#     - next_station:
+#         require_path: rubocop/next_station
+
+NextStation/OperationLayout:
+  Description: 'Keeps the class level DSL of an operation in a fixed order.'
+  Enabled: true
+  VersionAdded: '1.0'
+  SafeAutoCorrect: true
+  # Classes whose direct subclasses are checked. Add your own intermediate base classes here.
+  BaseClasses:
+    - NextStation::Operation
+    - ApplicationOperation
+  ExpectedOrder:
+    - plugins
+    - dependencies
+    - validation
+    - errors
+    - rescues
+    - process
+    - callbacks
+    - result
+  Categories:
+    plugins:
+      - plugin
+    dependencies:
+      - depends
+    validation:
+      - validate_with
+      - force_validation!
+      - skip_validation!
+    errors:
+      - errors
+    rescues:
+      - rescue_from
+    process:
+      - process
+      - step
+      - branch
+    callbacks:
+      - after_commit
+    result:
+      - result_at
+      - result_schema
+      - enforce_result_schema
+      - disable_result_schema
+
+NextStation/RedefinedOperationMacro:
+  Description: 'Flags operation macros whose second call silently replaces the first.'
+  Enabled: true
+  VersionAdded: '1.0'
+  BaseClasses:
+    - NextStation::Operation
+    - ApplicationOperation
+  # Each later call replaces the value of the earlier one.
+  Macros:
+    - process
+    - validate_with
+    - result_at
+    - result_schema
