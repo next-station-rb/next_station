@@ -26,6 +26,10 @@ RSpec.describe 'NextStation::Railtie' do
       expect(report).to include('railtie_loaded' => true, 'environment' => 'production')
     end
 
+    it 'makes NextStation::Controller available without including it anywhere' do
+      expect(report['controller_loaded']).to be(true)
+    end
+
     it 'logs through Rails.logger as rendered JSON lines, keeping its tags' do
       expect(report['logger_is_rails_logger']).to be(true)
       line = report['log_lines'].find { |entry| entry.include?('operation.stop') }

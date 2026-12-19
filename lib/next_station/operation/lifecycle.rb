@@ -10,6 +10,23 @@ module NextStation
     module Lifecycle
       module_function
 
+      # Turns hash-like input (such as permitted `ActionController::Parameters`) into a Hash, because contracts
+      # only accept a Hash. It calls `to_h`, never anything that skips the caller's own filtering: unpermitted
+      # Rails params raise `ActionController::UnfilteredParameters` here, before the operation starts.
+      # @param params [Object]
+      # @return [Object]
+      def input_params(params)
+        if params.is_a?(Hash)
+          return params unless params.size == 1 && params.key?(:params)
+
+          { params: input_params(params[:params]) }
+        elsif params.respond_to?(:to_h)
+          params.to_h
+        else
+          params
+        end
+      end
+
       # @param operation_class [Class]
       # @raise [ValidationError] When validation is enforced but the process has no `step :validation`.
       def enforce_validation_step!(operation_class)

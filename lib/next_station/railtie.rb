@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'rails/railtie'
+require_relative 'controller'
 
 module NextStation
   # Rails integration, loaded only when Rails is present.
@@ -9,10 +10,11 @@ module NextStation
   # - Takes the environment from `Rails.env`.
   # - Re-publishes events through ActiveSupport::Notifications, masking `config.filter_parameters` in the params
   #   (`config.next_station.active_support_notifications`).
+  # - Makes NextStation::Controller available, to render results from controllers (include it yourself).
   # - Runs `transaction` blocks and `after_commit` callbacks with ActiveRecord, when the app uses it
   #   (`config.next_station.active_record_transactions`).
   #
-  # Both options are read when the app boots, so set them in `config/application.rb` or an environment file.
+  # These options are read when the app boots, so set them in `config/application.rb` or an environment file.
   # Anything set with `NextStation.configure` in `config/initializers` runs later and wins.
   class Railtie < ::Rails::Railtie
     config.next_station = ActiveSupport::OrderedOptions.new

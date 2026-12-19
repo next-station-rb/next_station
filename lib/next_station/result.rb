@@ -2,6 +2,18 @@
 
 module NextStation
   # Represents the result of an operation.
+  #
+  # Results support pattern matching:
+  #
+  # @example
+  #   case CreateUser.new.call(params)
+  #   in NextStation::Result::Success(value:)
+  #     # ...
+  #   in NextStation::Result::Failure(type: :email_taken, message:)
+  #     # ...
+  #   in NextStation::Result::Failure(error:)
+  #     # ...
+  #   end
   class Result
     # @example result.success? => true
     # @example result.success? => false
@@ -62,6 +74,23 @@ module NextStation
       def success?
         true
       end
+
+      # @example in NextStation::Result::Success(value)
+      # @return [Array(Object)]
+      def deconstruct
+        [value]
+      end
+
+      # Builds `value` only when the pattern asks for it, so a `Success` pattern without keys never runs the
+      # result schema.
+      # @example in NextStation::Result::Success(value: { id: })
+      # @param keys [Array<Symbol>, nil]
+      # @return [Hash{Symbol => Object}]
+      def deconstruct_keys(keys)
+        return {} if keys && !keys.include?(:value)
+
+        { value: value }
+      end
     end
 
     # Represents a failed operation result.
@@ -75,6 +104,21 @@ module NextStation
 
       def failure?
         true
+      end
+
+      # @example in NextStation::Result::Failure(error)
+      # @return [Array(NextStation::Result::Error)]
+      def deconstruct
+        [error]
+      end
+
+      # Exposes the error itself and, for shorter patterns, its fields.
+      # @example in NextStation::Result::Failure(type: :not_found)
+      # @example in NextStation::Result::Failure(error: { type: :validation, details: })
+      # @param _keys [Array<Symbol>, nil]
+      # @return [Hash{Symbol => Object}]
+      def deconstruct_keys(_keys)
+        { error: error, **error.to_h }
       end
     end
 
@@ -118,6 +162,18 @@ module NextStation
         @help_url = help_url
         @details = details
         @msg_keys = msg_keys
+      end
+
+      # @return [Hash{Symbol => Object}]
+      def to_h
+        { type: type, message: message, help_url: help_url, details: details, msg_keys: msg_keys }
+      end
+
+      # @example in { type: :validation, details: }
+      # @param _keys [Array<Symbol>, nil]
+      # @return [Hash{Symbol => Object}]
+      def deconstruct_keys(_keys)
+        to_h
       end
     end
   end

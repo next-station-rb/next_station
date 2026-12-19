@@ -180,7 +180,33 @@ Operations return a `NextStation::Result` object (either a `Success` or `Failure
 - `success?`: Boolean indicating if the operation finished successfully.
 - `failure?`: Boolean indicating if the operation failed or was halted.
 - `value`: The data returned by the operation (for `Success`).
-- `error`: A `Result::Error` object containing `type`, `message`, `help_url`, and `details`.
+- `error`: A `Result::Error` object containing `type`, `message`, `help_url`, and `details` (`error.to_h` gives
+  them as a Hash).
+
+Results support pattern matching. A `Failure` exposes its `error` and, for shorter patterns, the error's fields:
+
+```ruby
+case CreateUser.new.call(params)
+in NextStation::Result::Success(value: { id: })
+  puts "created #{id}"
+in NextStation::Result::Failure(type: :email_taken, message:)
+  puts message
+in NextStation::Result::Failure(type: :validation, details:)
+  puts details # => { email: ["is missing"] }
+in NextStation::Result::Failure(error:)
+  raise "unhandled error #{error.type}"
+end
+```
+
+A `Success` pattern that does not ask for `value` never builds it, so an enforced result schema
+([Output Shapes](#output-shapes-dry-struct)) is only checked when the value is read.
+
+### Input params
+
+`call` takes a Hash. Anything else that responds to `to_h` (a Struct, permitted `ActionController::Parameters`) is
+converted first, so contracts receive a Hash. Only `to_h` is used: unpermitted Rails params raise
+`ActionController::UnfilteredParameters` before the operation starts. See [Controllers](#controllers) for the
+choices with Rails.
 
 ## Flow Control
 
@@ -1012,6 +1038,73 @@ NextStation::ActiveSupportNotifications.subscribe(filter: [:password])
 ```
 
 The payload carries the `state` and the `result` as they are: only `:params` is filtered.
+
+### Controllers
+
+`NextStation::Controller` renders results from a controller. The Railtie loads it; include it where you want it:
+
+```ruby
+class UsersController < ApplicationController
+  include NextStation::Controller
+
+  # Error types to HTTP statuses, declared once. Subclasses inherit them and can add more.
+  error_status email_taken: :conflict, not_found: :not_found
+  # Types without a mapping (and :validation) answer 422. Change it with:
+  # default_error_status :bad_request
+
+  def create
+    render_result Users::CreateUser.new.call(user_params), status: :created
+  end
+
+  def show
+    # The block serializes the value before rendering it.
+    render_result(Users::FindUser.new.call(id: params[:id])) { |user| UserSerializer.new(user).as_json }
+  end
+end
+```
+
+- A `Success` renders its value as JSON with `status` (`:ok` by default), or only the status when the value is nil.
+- A `Failure` renders `{ "error": { "type", "message", "details", "help_url" } }` with the status mapped to its
+  type (`help_url` only when there is one). `msg_keys` are never rendered: they usually carry the params, passwords
+  included.
+- Override the private `render_success(value, status)`, `render_failure(error)` or `error_body(error)` to change
+  the format (for example JSON:API errors). `error_status_for(error)` gives the mapped status.
+- Every helper is private, so none of them becomes a routable action.
+
+The concern also brings `Success` and `Failure` into the controller's constant lookup, for actions that need more
+than `render_result`:
+
+```ruby
+def create
+  case Users::CreateUser.new.call(user_params)
+  in Success(value:)
+    redirect_to user_path(value[:id])
+  in Failure(type: :validation, details:)
+    render :new, locals: { errors: details }, status: :unprocessable_content
+  in Failure(error:)
+    render_failure(error)
+  end
+end
+```
+
+If the controller also includes a module that defines its own `Success`/`Failure` constants (such as
+`Dry::Monads[:result]`), the one included last wins; use the full `NextStation::Result::Success` name there.
+
+#### Params
+
+Operations receive a Hash (see [Input params](#input-params)). With Rails there are two ways to pass params:
+
+```ruby
+# Strong parameters, as usual.
+Users::CreateUser.new.call(params.require(:user).permit(:email, :password))
+
+# The contract as the allow list, as in Hanami: it drops every key it does not declare.
+Users::CreateUser.new.call(params.require(:user).to_unsafe_h)
+```
+
+Use `to_unsafe_h` only with operations that validate with a contract (`validate_with` and `step :validation`), and
+only read `state.params` after that step: before it, the params still hold every key the client sent. Passing
+unpermitted params directly raises `ActionController::UnfilteredParameters`.
 
 ## License
 

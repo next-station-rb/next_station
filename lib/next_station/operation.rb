@@ -51,13 +51,15 @@ module NextStation
     # Expected failures (`error!`, validation, exceptions mapped with `rescue_from`) come back as a
     # {NextStation::Result::Failure}. Any other exception is a bug: it is published as `operation.error`
     # and raised again, so it is never mistaken for a business failure.
-    # @param params [Hash] Input parameters.
+    # @param params [Hash, #to_h] Input parameters. Anything else that responds to `to_h` (permitted
+    #   `ActionController::Parameters`, a Struct) is converted first.
     # @param context [Hash] Execution context (e.g. :lang).
     # @example operation.call(name: 'john', age: 25)
     # @example operation.call(params: { name: 'john', age: 25 }, context: { lang: :en })
     # @return [NextStation::Result]
     # @raise [StandardError] Whatever a step raises that was not declared with `rescue_from`.
     def call(params = {}, context = {})
+      params = Lifecycle.input_params(params)
       NextStation.config.monitor.publish('operation.start',
                                          operation: self.class.name, params: params, context: context)
       start_time = Process.clock_gettime(Process::CLOCK_MONOTONIC)

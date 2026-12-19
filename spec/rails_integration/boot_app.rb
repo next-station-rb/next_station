@@ -34,6 +34,7 @@ Rails.logger.tagged('req-42') { CreateUser.new.call({ email: 'a@b.c', name: 'Ann
 
 puts JSON.generate(
   railtie_loaded: defined?(NextStation::Railtie) ? true : false,
+  controller_loaded: defined?(NextStation::Controller) ? true : false,
   logger_is_rails_logger: NextStation.config.logger.equal?(Rails.logger),
   environment: NextStation.config.environment.current,
   transaction_adapter: NextStation.config.transaction_adapter.class.name,
