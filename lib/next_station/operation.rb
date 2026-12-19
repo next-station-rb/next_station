@@ -11,6 +11,7 @@ module NextStation
   # Operations are composed of steps and branches, and they return a NextStation::Result.
   class Operation
     extend ClassMethods
+    singleton_class.prepend(DependencyRouting)
 
     errors do
       error_type :validation do
@@ -32,18 +33,30 @@ module NextStation
     #   # You can then inject the mock mailer in tests:
     #   mock_mailer = mock('mailer')
     #   CreateUser.new(deps: { mailer: mock_mailer })
+    #
+    # `deps:` also overrides the dependencies the constructor takes as keywords, such as Hanami's `Deps`:
+    #   Welcome.new(deps: { notifier: FakeNotifier.new, clock: FakeClock })
     # @param deps [Hash] Allows to override the default dependencies.
-    def initialize(deps: {})
-      @injected_deps = deps.dup.freeze
-      @resolved_deps = resolve_dependencies(@injected_deps).freeze
+    # @raise [ArgumentError] When `deps:` names a dependency the operation does not have.
+    def initialize(deps: {}, **unknown)
+      # `deps:` holds only `depends` names here (see ClassMethods::DependencyRouting): what reaches `unknown` was
+      # taken by no one, usually a typo.
+      unless unknown.empty?
+        raise ArgumentError, "#{self.class.name || 'The operation'} has no dependency named " \
+                             "#{unknown.keys.map(&:inspect).join(', ')}: declare it with depends, or inject it " \
+                             'through the constructor (Deps)'
+      end
+
+      @resolved_deps = resolve_dependencies(deps).freeze
       freeze # Operations are stateless: any `@ivar = ...` during `call` raises FrozenError.
     end
 
-    # Resolves a dependency by name.
+    # Resolves a dependency declared with `depends`.
     # @param name [Symbol]
     # @return [Object] The resolved dependency.
+    # @raise [KeyError] When the operation does not declare it.
     def dependency(name)
-      @resolved_deps.fetch(name) { @injected_deps.fetch(name) }
+      @resolved_deps.fetch(name)
     end
 
     # Executes the operation.
@@ -178,7 +191,8 @@ module NextStation
     # @param with_params [Hash, Proc] Params for the child operation; a Proc receives the state (or nothing,
     #   when it takes no argument).
     # @param store_result_in_key [Symbol, nil] Where to store the child's result value.
-    # @param deps [Hash, nil] Dependencies for the child, when `operation` is a class.
+    # @param deps [Hash, nil] Dependencies for the child, when `operation` is a class: its `depends` and those its
+    #   constructor takes (see {ClassMethods::DependencyRouting}).
     # @param on_failure [Symbol, Proc, nil] Handles a failure of the child instead of halting: a method name or a
     #   Proc, called with the state and the child's {NextStation::Result::Error}. It must return the state, and
     #   may call `error!` to fail with another error.

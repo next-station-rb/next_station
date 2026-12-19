@@ -40,6 +40,10 @@ RSpec.describe 'NextStation::HanamiExtension' do
                                 'admin_message' => 'Cuenta bloqueada')
     end
 
+    it 'lets deps: override what Deps injects, next to the depends of the operation' do
+      expect(report['deps']).to eq('default' => 'Hello Ann!', 'overridden' => 'Hey Ann?', 'nested' => 'Hi Bo!')
+    end
+
     it 'takes validation messages from the slice translations, the shared ones included' do
       expect(report['validation']).to eq(
         'app_es' => ['no puede quedar vacío'], 'app_fr' => ['must be filled'],

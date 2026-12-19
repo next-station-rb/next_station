@@ -14,6 +14,8 @@ below.
 - Localization: the locale comes from `context[:locale]` (or `I18n.locale` with `config.i18n`), with fallbacks and
   I18n lookup of error messages.
 - `call_operation` no longer passes the parent's injected dependencies to the child; give them with `deps:`.
+- `deps:` names nothing an operation does not take: an undeclared name raises `ArgumentError` instead of being
+  readable with `dependency`.
 - `error!` raises an internal exception that is not a `StandardError`, so `rescue => e` in a step cannot swallow a
   `Failure`.
 - A plugin's DSL is available only in the operations that enable it (and their subclasses).
@@ -43,6 +45,8 @@ below.
 - `Transactions::SequelAdapter`, for Sequel, ROM SQL and Hanami DB.
 - Per operation `transaction_adapter` and i18n backend, inherited by subclasses.
 - `config.structured_logging`: lines reach the logger as a message plus keywords (dry-logger, SemanticLogger).
+- `deps:` also overrides dependencies injected through the constructor (Hanami's `Deps`, dry-auto_inject), without
+  resolving them from the container.
 - `NextStation.already_reported?` for error reporting hooks.
 
 ### Fixed

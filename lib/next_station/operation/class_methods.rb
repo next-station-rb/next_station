@@ -52,6 +52,35 @@ module NextStation
     # - {#has_step?}: Checks the presence of a specific step in the operation.
     # - {#depends}: Defines dependencies required by the operation.
     # - {#dependencies}: Retrieves the defined dependencies.
+    # Lets `deps:` override every dependency of an operation, wherever it is declared. Names declared with
+    # `depends` stay in `deps:`; any other name is passed to the constructor as a keyword, where an injection
+    # mechanism that takes keywords picks it up: Hanami's `Deps`, dry-auto_inject, or an `initialize` of your own.
+    #
+    # It is prepended on every operation class, so it runs before the `new` that dry-auto_inject's kwargs strategy
+    # adds: a component overridden in `deps:` is then never resolved from the container.
+    #
+    # @example
+    #   class Welcome < NextStation::Operation
+    #     include Deps["services.notifier"]
+    #     depends clock: -> { Time }
+    #   end
+    #
+    #   Welcome.new(deps: { notifier: FakeNotifier.new, clock: FakeClock })
+    # @api private
+    module DependencyRouting
+      # @raise [ArgumentError] When a name is given both in `deps:` and as a keyword, or when no one takes it.
+      def new(*args, deps: {}, **keywords, &block)
+        own, others = deps.partition { |name, _| dependencies.key?(name) }.map(&:to_h)
+        twice = others.keys & keywords.keys
+        unless twice.empty?
+          raise ArgumentError, "#{name || 'The operation'} got #{twice.map(&:inspect).join(', ')} both in deps: " \
+                               'and as a keyword; give it once'
+        end
+
+        super(*args, **keywords, **others, deps: own, &block)
+      end
+    end
+
     module ClassMethods
       include Localization::Configurable
 
@@ -367,8 +396,18 @@ module NextStation
       #   mock_mailer = double("Mailer")
       #   operation = CreateUser.new(deps: { mailer: mock_mailer })
       #   operation.call(email: "test@example.com")
+      #
+      # `deps:` also overrides dependencies the operation gets through its constructor, such as Hanami's `Deps` (see
+      # {DependencyRouting}).
       def depends(deps)
         own_dependencies.merge!(deps)
+      end
+
+      # @api private
+      def inherited(subclass)
+        super
+        # Prepended on each class, so it runs before a `new` that an `include` adds later (see DependencyRouting).
+        subclass.singleton_class.prepend(DependencyRouting)
       end
 
       # @return [Hash] The defined dependencies: the parent's (read on every call, so later additions are seen),

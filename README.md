@@ -608,6 +608,24 @@ CreateUser.new(deps: { mailer: FakeMailer.new }) # in tests
 Subclasses inherit dependencies and can override them with `depends`. Nested operations do not receive them (see
 [Nested Operations](#nested-operations)).
 
+`deps:` (in `.new`, `.call` and `call_operation`) also overrides the dependencies an operation takes through its
+constructor, such as Hanami's `Deps` or dry-auto_inject: names declared with `depends` stay in `deps:`, and any other
+name is passed to the constructor as a keyword. A component given in `deps:` is then never resolved from the
+container, so a spec does not need to know where each dependency comes from:
+
+```ruby
+class Welcome < NextStation::Operation
+  include Deps["services.notifier"]
+  depends clock: -> { Time }
+end
+
+Welcome.new(deps: { notifier: FakeNotifier.new, clock: FakeClock })
+```
+
+A name that nothing takes (usually a typo) raises `ArgumentError`, and so does a name given both in `deps:` and as a
+constructor keyword. Do not declare the same name with `depends` and `Deps`: `deps:` would override only the
+`depends` one.
+
 ## Logging and Monitoring
 
 ### Logging from steps
@@ -990,6 +1008,9 @@ slice's namespace; a subclass in the same slice inherits that configuration:
   all. So can validation messages, under `next_station_validations`: they override the gem's English and Spanish
   texts and can add languages, for the contracts of `validate_with do ... end` and the `NextStation::Contract`
   classes defined in the slice. A slice reads its own files and the app's `config/i18n/shared`, as Hanami does.
+- **Dependencies**: `include Deps[...]` works next to `depends`, and `deps:` overrides both (see
+  [Dependency Injection](#dependency-injection)). Operations under `app/operations` are components too, so an action
+  can inject one with `Deps`; it is frozen, so the same instance serves every request.
 - **Transactions** (when hanami-db is bundled): `transaction` blocks and `after_commit` callbacks run on the slice's
   `"db.gateway"` with `NextStation::Transactions::SequelAdapter`. In a slice without a database, `transaction`
   raises `NextStation::TransactionError` and `after_commit` runs at once.

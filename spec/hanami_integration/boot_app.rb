@@ -15,6 +15,14 @@ def write(path, content)
   File.write(File.join(ROOT, path), content)
 end
 
+write 'app/greeter.rb', <<~RUBY
+  module Probe
+    class Greeter
+      def call(name) = "Hello \#{name}"
+    end
+  end
+RUBY
+
 write 'config/i18n/es.yml', <<~YAML
   es:
     next_station:
@@ -105,6 +113,30 @@ module Probe
 
     class Child < SignUp; end
 
+    # Hanami's Deps next to depends.
+    class Greet < NextStation::Operation
+      include Deps['greeter']
+
+      depends punctuation: '!'
+
+      process { step :greet }
+
+      def greet(state)
+        state[:result] = greeter.call(state.params[:name]) + dependency(:punctuation)
+        state
+      end
+    end
+
+    # Overrides a Deps component of a nested operation.
+    class Welcome < NextStation::Operation
+      process { step :welcome }
+
+      def welcome(state)
+        call_operation(state, Greet, with_params: { name: 'Bo' }, deps: { greeter: ->(name) { "Hi #{name}" } },
+                                     store_result_in_key: :result)
+      end
+    end
+
     class Rename < NextStation::Operation
       validate_with { params { required(:name).filled(:string) } }
       process { step :validation }
@@ -163,7 +195,13 @@ report = {
   admin_backend_differs: !Admin::Operations::Ban.i18n_backend.equal?(Probe::Operations::SignUp.i18n_backend),
   shared_errors_backend: Admin::SharedErrors.i18n_backend.class.name,
   adapter: Probe::Operations::SignUp.transaction_adapter&.class&.name,
-  admin_message: Admin::Operations::Ban.new.call({}, locale: :es).error.message
+  admin_message: Admin::Operations::Ban.new.call({}, locale: :es).error.message,
+  deps: {
+    default: Probe::Operations::Greet.call(name: 'Ann').value,
+    overridden: Probe::Operations::Greet.call({ name: 'Ann' }, deps: { greeter: ->(name) { "Hey #{name}" },
+                                                                       punctuation: '?' }).value,
+    nested: Probe::Operations::Welcome.call.value
+  }
 }
 # SignUp needs a transaction adapter: with transactions turned off, there is nothing more to see.
 abort_report = report[:adapter].nil?
