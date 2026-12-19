@@ -29,8 +29,7 @@ module HttpClientPlugin
       request = Net::HTTP::Get.new(uri)
       http.request(request)
     rescue StandardError => e
-      # In a real plugin, we would use error definitions, 
-      # but for this example, we'll return a minimal object
+      # Keeps the example short: a real plugin would declare an error type in its Errors module.
       Struct.new(:code, :body).new("500", e.message)
     end
   end
@@ -52,6 +51,12 @@ NextStation::Plugins.register(:http_client, HttpClientPlugin)
 # --- The Operation Definition ---
 class FetchExamplePage < NextStation::Operation
   plugin :http_client
+
+  errors do
+    error_type :api_error do
+      message en: 'The API answered %{code}'
+    end
+  end
 
   # Configure the plugin
   config.http_client.base_url = "https://www.example.com"
@@ -77,14 +82,11 @@ class FetchExamplePage < NextStation::Operation
     if state.response_received? && state.last_response_code == "200"
       publish_log state, :info, "Success! Response code: #{state.last_response_code}"
       publish_log state, :info, "Body length: #{state[:response].body.length}"
-      # In NextStation, you just return the state (or a hash that will be merged into state)
-      # To signal success with data, the operation's result_key must match what we return or what's in state.
       state[:content_length] = state[:response].body.length
       state
     else
-      puts "Failed! Response code: #{state.last_response_code || 'N/A'}"
-      # If we want to fail explicitly, we can use error! or just return something that isn't state/success
-      error!(type: :api_error, details: { message: "Response was #{state.last_response_code}" })
+      code = state.last_response_code || 'N/A'
+      error!(type: :api_error, msg_keys: { code: code }, details: { code: code })
     end
   end
 end

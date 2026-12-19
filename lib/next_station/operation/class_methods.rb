@@ -92,7 +92,8 @@ module NextStation
 
       # Turns an exception your operation can expect into one of its declared errors (a `Failure`).
       # Anything not declared here is a bug: it is not converted, it propagates (see {Operation#call}).
-      # The exception message is available to the error template as `%{message}`.
+      # The error template is filled with the operation's params, never with the exception, whose message may hold
+      # internals; the exception goes to the logs through `operation.stop`.
       #
       # When several declarations match, a subclass wins over its parent, and the last one declared wins
       # within the same class.
@@ -330,8 +331,15 @@ module NextStation
       end
 
       # Convenience method to instantiate and call the operation.
-      def call(params = {}, context = {}, deps: {})
-        new(deps: deps).call(params, context)
+      #
+      # Params may also be given without braces, as with {Operation#call}; `deps:` is then not a param.
+      # @example CreateUser.call(email: 'a@b.c')
+      # @example CreateUser.call({ email: 'a@b.c' }, { locale: :es }, deps: { mailer: FakeMailer.new })
+      # @param params [Hash, #to_h, nil]
+      # @param context [Hash]
+      # @param deps [Hash] See {Operation#initialize}.
+      def call(params = nil, context = {}, deps: {}, **inline_params)
+        new(deps: deps).call(params || inline_params, context)
       end
 
       # Enables a plugin for the operation.

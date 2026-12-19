@@ -5,7 +5,7 @@ class UserOnboarding < NextStation::Operation
   # Define custom errors for this operation
   errors do
     error_type :invalid_email do
-      # Error can be in multiple languages, using just English for now.
+      # Add other locales next to :en, such as es: "...".
       message en: "Email is invalid. It must contain '@'."
     end
   end
@@ -18,8 +18,7 @@ class UserOnboarding < NextStation::Operation
     step :send_welcome_email
     step :finalize_onboarding
   end
-  # The state[:result] will contain the value of the operation in case of success
-  result_at :result
+  # On success, the value of the result is state[:result] (change the key with result_at).
 
   # Step 1: Validate email presence of "@"
   def validate_email(state)
