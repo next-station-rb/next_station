@@ -49,6 +49,9 @@ below.
 - `deps:` also overrides dependencies injected through the constructor (Hanami's `Deps`, dry-auto_inject), without
   resolving them from the container.
 - `NextStation.already_reported?` for error reporting hooks.
+- `require "next_station/rspec"`: the `be_successful_operation`, `be_failed_operation` and `publish_log` matchers,
+  and fake operations checked against the real ones (`fake_operation`, `stub_operation`, `have_been_called_with`).
+  The install generators require it when the app uses RSpec, and the generated specs use the matchers.
 
 ### Fixed
 

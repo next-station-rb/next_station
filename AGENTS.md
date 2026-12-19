@@ -107,6 +107,9 @@ NextStation/PublishLog:
   (`lib/next_station/hanami_cli.rb`): `spec/rails_integration/generators_spec.rb` and
   `spec/hanami_integration/generators_spec.rb` run RuboCop with the NextStation cops on them. Both share the operation
   template and the argument checks in `lib/next_station/generators.rb`.
+- `lib/next_station/rspec.rb` is the only file that loads RSpec: the gem never requires it, and the testing helpers
+  that do not need RSpec (`NextStation::Testing::FakeOperation`) stay usable without it. The generated specs use its
+  matchers, and `spec/hanami_integration/generators_spec.rb` runs one in a Hanami app.
 
 ## 4. Thread Safety
 

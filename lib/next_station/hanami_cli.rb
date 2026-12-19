@@ -18,6 +18,9 @@ module NextStation
     # The base operation of the app or of a slice, as `hanami next_station install` writes it.
     BASE_FILE = 'next_station_operation.rb'
 
+    # Where `hanami next_station install` requires the RSpec helpers: hanami-rspec's spec_helper loads spec/support.
+    RSPEC_SUPPORT_FILE = 'spec/support/next_station.rb'
+
     # What both commands need: the app's or the slice's root and namespace.
     module Paths
       private
@@ -36,10 +39,18 @@ module NextStation
       def app_base_class
         "#{app.namespace.name}::NextStationOperation" if fs.exist?(fs.join('app', BASE_FILE))
       end
+
+      # @return [Boolean] Whether spec_helper.rb, or a file in spec/support, requires next_station/rspec.
+      def rspec_helpers_required?
+        ['spec/spec_helper.rb', *Dir.glob('spec/support/**/*.rb')].any? do |path|
+          fs.exist?(path) && Generators.rspec_helpers_required?(fs.read(path))
+        end
+      end
     end
 
     # `hanami next_station install`: requires NextStation in config/app.rb, writes the base operation, includes
-    # NextStation::Action in the base action, and enables the cops in .rubocop.yml.
+    # NextStation::Action in the base action, enables the cops in .rubocop.yml, and requires NextStation's RSpec
+    # helpers when the app uses RSpec.
     class Install < ::Hanami::CLI::Commands::App::Command
       include Paths
 
@@ -48,13 +59,14 @@ module NextStation
       option :slice, required: false, desc: 'Write the base operation of this slice only'
       option :skip_action, type: :flag, default: false, desc: 'Leave app/action.rb as it is'
       option :skip_rubocop, type: :flag, default: false, desc: 'Leave .rubocop.yml as it is'
+      option :skip_rspec, type: :flag, default: false, desc: 'Leave spec/ as it is'
 
       example [
-        '                (app/next_station_operation.rb, config/app.rb, app/action.rb, .rubocop.yml)',
+        '                (app/next_station_operation.rb, config/app.rb, app/action.rb, .rubocop.yml, spec/support)',
         '--slice=admin   (slices/admin/next_station_operation.rb)'
       ]
 
-      def call(slice: nil, skip_action: false, skip_rubocop: false, **)
+      def call(slice: nil, skip_action: false, skip_rubocop: false, skip_rspec: false, **)
         root, namespace = target(slice)
         if slice
           create_base(root, namespace, app_base_class || 'NextStation::Operation')
@@ -65,6 +77,7 @@ module NextStation
         create_base(root, namespace, 'NextStation::Operation')
         include_action unless skip_action
         enable_cops unless skip_rubocop
+        require_rspec_helpers unless skip_rspec
       end
 
       private
@@ -125,6 +138,19 @@ module NextStation
         end
       end
 
+      def require_rspec_helpers
+        helper = fs.join('spec', 'spec_helper.rb')
+        return skipped(helper, 'not found (no RSpec), so next_station/rspec was not required') unless fs.exist?(helper)
+        return skipped(helper, 'already requires next_station/rspec') if rspec_helpers_required?
+
+        content = fs.read(helper)
+        return fs.write(RSPEC_SUPPORT_FILE, "# frozen_string_literal: true\n\n#{Generators::RSPEC_REQUIRE}") \
+          if content.include?('support/')
+
+        # A spec_helper that does not load spec/support gets the line itself.
+        fs.write(helper, Generators.require_rspec_helpers(content, after: %r{^require ["']hanami/prepare["'].*\n}).last)
+      end
+
       def skipped(path, reason)
         out.puts "Skipped #{path}: #{reason}"
       end
@@ -168,7 +194,10 @@ module NextStation
         @parent = parent || slice_base_class(slice, namespace) || app_base_class || 'NextStation::Operation'
 
         write(fs.join(@root, *@key[0...-1], "#{@key.last}.rb"), operation_source, force)
-        write(spec_path(slice), Generators.render(SPEC_TEMPLATE, binding), force) unless skip_tests
+        return if skip_tests
+
+        write(spec_path(slice), Generators.render(SPEC_TEMPLATE, binding), force)
+        warn_without_rspec_helpers
       rescue Generators::Error => e
         raise Error, e.message
       end
@@ -183,6 +212,14 @@ module NextStation
       def step_names = @steps
       def transaction? = @transaction
       def sample_params = Generators.sample_params(params)
+
+      # The spec uses NextStation's matchers; adding them to the helpers is the install command's job.
+      def warn_without_rspec_helpers
+        return if rspec_helpers_required?
+
+        out.puts 'Warning: spec/ does not require next_station/rspec, whose matchers the spec uses: ' \
+                 'run hanami next_station install'
+      end
 
       def slice_base_class(slice, namespace)
         "#{namespace}::NextStationOperation" if slice && fs.exist?(fs.join(@root, BASE_FILE))

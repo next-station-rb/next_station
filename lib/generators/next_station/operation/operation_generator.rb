@@ -39,12 +39,22 @@ module NextStation
 
         if test_framework == 'rspec'
           template 'operation_spec.rb.tt', File.join('spec/operations', class_path, "#{file_name}_spec.rb")
+          warn_without_rspec_helpers
         else
           template 'operation_test.rb.tt', File.join('test/operations', class_path, "#{file_name}_test.rb")
         end
       end
 
       private
+
+      # The spec uses NextStation's matchers; adding them to the helper is the install generator's job.
+      def warn_without_rspec_helpers
+        helper = File.join(destination_root, 'spec/rails_helper.rb')
+        return if File.exist?(helper) && NextStation::Generators.rspec_helpers_required?(File.read(helper))
+
+        say_status(:warn, 'spec/rails_helper.rb does not require next_station/rspec, whose matchers the spec ' \
+                          'uses: run rails generate next_station:install', :yellow)
+      end
 
       # @return [Array<NextStation::Generators::Param>]
       def params

@@ -100,6 +100,25 @@ RSpec.describe 'NextStation generators' do
       YAML
     end
 
+    it 'requires the RSpec helpers in spec/rails_helper.rb, after rspec/rails, once' do
+      helper = "require 'spec_helper'\nrequire_relative '../config/environment'\nrequire 'rspec/rails'\n\n" \
+               "RSpec.configure { |config| config.use_transactional_fixtures = true }\n"
+      write('spec/rails_helper.rb', helper)
+      generate!('install')
+      generate!('install', '--force')
+
+      expect(read('spec/rails_helper.rb'))
+        .to eq(helper.sub("require 'rspec/rails'\n", "require 'rspec/rails'\nrequire 'next_station/rspec'\n"))
+    end
+
+    it 'leaves the RSpec helpers out without RSpec, or when asked' do
+      expect(generate!('install')).to include('spec/rails_helper.rb not found (no RSpec)')
+
+      write('spec/rails_helper.rb', "require 'rspec/rails'\n")
+      generate!('install', '--force', '--skip-rspec')
+      expect(read('spec/rails_helper.rb')).to eq("require 'rspec/rails'\n")
+    end
+
     it 'leaves an inline plugins list, and a missing .rubocop.yml, alone' do
       write('.rubocop.yml', "plugins: [rubocop-rails]\n")
       output = generate!('install')
@@ -116,8 +135,8 @@ RSpec.describe 'NextStation generators' do
   describe 'next_station:operation' do
     it 'creates a namespaced operation with a contract, steps in a transaction, and a spec' do
       FileUtils.mkdir_p(File.join(root, 'spec'))
-      generate!('operation', 'Users::CreateUser', 'email:string', 'age:integer',
-                '--steps', 'find_account', 'create_user', '--transaction')
+      output = generate!('operation', 'Users::CreateUser', 'email:string', 'age:integer',
+                         '--steps', 'find_account', 'create_user', '--transaction')
 
       expect(read('app/operations/users/create_user.rb')).to eq(<<~RUBY)
         # frozen_string_literal: true
@@ -160,7 +179,11 @@ RSpec.describe 'NextStation generators' do
         end
       RUBY
       spec = read('spec/operations/users/create_user_spec.rb')
-      expect(spec).to include('RSpec.describe Users::CreateUser do', "let(:params) { { email: 'text', age: 1 } }")
+      expect(spec).to include('RSpec.describe Users::CreateUser do', "let(:params) { { email: 'text', age: 1 } }",
+                              'expect(result).to be_successful_operation',
+                              'expect(result).to be_failed_operation(:validation)')
+      # No rails_helper.rb requires the matchers the spec uses.
+      expect(output).to include('spec/rails_helper.rb does not require next_station/rspec')
       expect(exist?('test/operations/users/create_user_test.rb')).to be(false)
       expect(rubocop_offenses('app/operations/users/create_user.rb', 'spec/operations/users/create_user_spec.rb'))
         .to be_empty

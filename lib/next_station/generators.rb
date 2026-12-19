@@ -121,6 +121,28 @@ module NextStation
       [:added, "#{content}#{separator}#{"\n" unless content.empty?}plugins:\n#{RUBOCOP_PLUGIN}"]
     end
 
+    # The line that loads NextStation's matchers and helpers in a spec helper.
+    RSPEC_REQUIRE = "require 'next_station/rspec'\n"
+
+    # @param content [String]
+    # @return [Boolean] Whether the content already requires the RSpec helpers.
+    def rspec_helpers_required?(content)
+      content.match?(%r{^\s*require ["']next_station/rspec["']})
+    end
+
+    # Requires NextStation's RSpec helpers in the content of a spec helper: after the line `after` matches, else
+    # after its last top-level require, else after its magic comments.
+    # @param content [String]
+    # @param after [Regexp]
+    # @return [Array(Symbol, String)] `[:added, new_content]`, or `[:present, content]` when it already does.
+    def require_rspec_helpers(content, after:)
+      return [:present, content] if rspec_helpers_required?(content)
+
+      anchor = content.match(after) || content.to_enum(:scan, /^require\b.*\n/).map { Regexp.last_match }.last
+      position = anchor ? anchor.end(0) : content.match(/\A(?:#.*\n)*\n?/).end(0)
+      [:added, content.dup.insert(position, RSPEC_REQUIRE)]
+    end
+
     # The hint shown when {.enable_cops} cannot edit an inline list.
     INLINE_PLUGINS_HINT = 'add `- next_station: { require_path: rubocop/next_station }` to the plugins of ' \
                           '.rubocop.yml by hand'

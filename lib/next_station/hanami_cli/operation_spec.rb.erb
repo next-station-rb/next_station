@@ -6,7 +6,7 @@ RSpec.describe <%= class_name %> do
   let(:params) { <%= sample_params %> }
 
   it 'succeeds' do
-    expect(result.success?).to be(true)
+    expect(result).to be_successful_operation
   end
 <% unless params.empty? -%>
 
@@ -14,7 +14,7 @@ RSpec.describe <%= class_name %> do
     let(:params) { {} }
 
     it 'fails validation' do
-      expect(result.error.type).to eq(:validation)
+      expect(result).to be_failed_operation(:validation)
     end
   end
 <% end -%>

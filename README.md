@@ -21,6 +21,7 @@ errors, validation with dry-validation, and optional Rails and Hanami integratio
 - [Plugins](#plugins)
 - [Result Value and Shape](#result-value-and-shape)
 - [Configuration](#configuration)
+- [Testing with RSpec](#testing-with-rspec)
 - [Rails](#rails)
 - [Hanami](#hanami)
 - [RuboCop](#rubocop)
@@ -824,6 +825,72 @@ The environment is development for `development` and `dev`, and production-like 
 NextStation.config.environment.production_names << 'staging'
 ```
 
+## Testing with RSpec
+
+NextStation ships matchers and fake operations for RSpec. They are opt in, so the gem does not depend on RSpec; the
+install generators of [Rails](#generators) and [Hanami](#generators-1) add this line when they find RSpec:
+
+```ruby
+# spec/spec_helper.rb (or spec/rails_helper.rb)
+require "next_station/rspec"
+```
+
+### Matchers
+
+```ruby
+expect(result).to be_successful_operation
+expect(result).to be_successful_operation.with(include(id: 1))
+expect(result).to be_failed_operation(:email_taken)
+expect(result).to be_failed_operation(:validation).with_details(email: ["is missing"])
+expect(result).to be_failed_operation(:not_found).with_message(/not found/)
+
+expect { result }.to publish_log(:info, /created/).with_payload(include(user_id: 1)).in_step(:create_user)
+```
+
+`with`, `with_message`, `with_details` and `with_payload` take a value, a Regexp or any matcher. When one fails, it
+says what the result was: the error type, message and details of a failure, or the value of a success. The names
+carry `operation` so they never clash with dry-monads' `be_success` and `be_failure`, which Hanami apps load too.
+`publish_log` collects the logs of its block in the current thread, without touching the logger.
+
+### Fake operations
+
+To test an operation without running the ones it calls, inject a fake where the real one would go: `deps:` covers
+both `depends` and Hanami's `Deps` (see [Dependency Injection](#dependency-injection)).
+
+```ruby
+class Users::Register < NextStation::Operation
+  depends create_user: Users::CreateUser
+
+  def register(state)
+    call_operation(state, dependency(:create_user), with_params: { email: state.params[:email] },
+                                                    store_result_in_key: :user)
+  end
+end
+
+create_user = fake_operation(Users::CreateUser).failing(:email_taken, msg_keys: { email: "a@b.c" })
+
+result = Users::Register.call({ email: "a@b.c" }, deps: { create_user: create_user })
+
+expect(result).to be_failed_operation(:email_taken)
+expect(create_user).to have_been_called_with(email: "a@b.c")
+```
+
+A fake is checked against the operation it replaces, as `instance_double` is against a class, so the test breaks
+when the real operation changes:
+
+- `failing(type, msg_keys:, details:)` accepts only an error type the real operation declares, and builds its message
+  from that definition (in the locale of the call, with its i18n). A message missing keys raises.
+- `succeeding(value)` checks the value against the real `result_schema`, if any.
+- `raising(exception, message)` raises, as an operation does with an exception nobody rescued.
+- A fake called before it was given an answer raises `NotConfiguredError`.
+
+`have_been_called` (with `once` or `times(n)`), `have_been_called_with(params)` and `calls` (each call's params and
+context) tell how it was called; calls are recorded under a lock, so threads can share a fake.
+
+When the code names the class itself (`call_operation(state, Users::CreateUser)`, `Users::CreateUser.call`),
+`stub_operation(Users::CreateUser)` makes its `.new` return a fake during the example, through rspec-mocks. Injecting
+a fake is preferable: it replaces only the use you inject it into.
+
 ## Rails
 
 NextStation does not depend on Rails. When Rails is loaded before the gem (the usual case with `Bundler.require`), a
@@ -862,15 +929,18 @@ bin/rails generate next_station:install
 ```
 
 It creates `app/operations/application_operation.rb` (the parent of the app's operations, for shared plugins,
-dependencies and errors), `config/initializers/next_station.rb`, and enables the [RuboCop](#rubocop) cops in
-`.rubocop.yml` when the app has one (`--skip-rubocop` leaves it alone).
+dependencies and errors), `config/initializers/next_station.rb`, enables the [RuboCop](#rubocop) cops in
+`.rubocop.yml` when the app has one (`--skip-rubocop` leaves it alone), and requires the
+[RSpec helpers](#testing-with-rspec) in `spec/rails_helper.rb`, after `rspec/rails`, when the app has one
+(`--skip-rspec` leaves it alone).
 
 ```bash
 bin/rails generate next_station:operation Users::CreateUser email:string age:integer --steps find_account create_user
 ```
 
 It creates `app/operations/users/create_user.rb`, in the order the cops expect, and its spec
-(`spec/operations/...`) or Minitest test (`test/operations/...`), following the app's test framework:
+(`spec/operations/...`, with the [matchers](#matchers)) or Minitest test (`test/operations/...`), following the app's
+test framework:
 
 ```ruby
 module Users
@@ -1059,7 +1129,9 @@ bundle exec hanami next_station install
 It requires NextStation in `config/app.rb`, writes `app/next_station_operation.rb` (`Bookshelf::NextStationOperation`,
 the parent of the app's operations; Hanami's `app/operation.rb` is left to dry-operation), includes
 `NextStation::Action` in `app/action.rb` below `Dry::Monads[:result]`, and enables the [RuboCop](#rubocop) cops in
-`.rubocop.yml`. Running it again changes nothing; `--skip-action` and `--skip-rubocop` leave those files alone, and
+`.rubocop.yml`. With RSpec (a `spec/spec_helper.rb`), it writes `spec/support/next_station.rb`, which requires the
+[RSpec helpers](#testing-with-rspec) and which hanami-rspec's helper loads. Running it again changes nothing;
+`--skip-action`, `--skip-rubocop` and `--skip-rspec` leave those files alone, and
 `--slice=admin` writes only `slices/admin/next_station_operation.rb` (`Admin::NextStationOperation`, under the app's).
 
 ```bash
@@ -1070,7 +1142,7 @@ bundle exec hanami next_station operation operations.users.create_user email:str
 As `hanami generate operation`, the key is relative to `app/` (or the slice, with `--slice=admin`). It creates
 `app/operations/users/create_user.rb` (`Bookshelf::Operations::Users::CreateUser`, in the order the cops expect, under
 the slice's or the app's `NextStationOperation`) and its spec, `spec/operations/users/create_user_spec.rb`
-(`spec/slices/admin/...` for a slice), as hanami-rspec lays them out. Params, `--steps` and `--transaction` work as in
+(`spec/slices/admin/...` for a slice), as hanami-rspec lays them out, with the [matchers](#matchers). Params, `--steps` and `--transaction` work as in
 the [Rails generator](#generators); `--parent` picks another parent class, `--skip-tests` skips the spec and
 `--force` overwrites existing files.
 
