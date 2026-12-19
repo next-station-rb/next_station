@@ -33,22 +33,16 @@ module NextStation
     #   CreateUser.new(deps: { mailer: mock_mailer })
     # @param deps [Hash] Allows to override the default dependencies.
     def initialize(deps: {})
-      @injected_deps = deps
-      @resolved_deps = {}
+      @injected_deps = deps.dup.freeze
+      @resolved_deps = resolve_dependencies(@injected_deps).freeze
+      freeze # Operations are stateless: any `@ivar = ...` during `call` raises FrozenError.
     end
 
     # Resolves a dependency by name.
     # @param name [Symbol]
     # @return [Object] The resolved dependency.
     def dependency(name)
-      return @resolved_deps[name] if @resolved_deps.key?(name)
-
-      if @injected_deps.key?(name)
-        @resolved_deps[name] = @injected_deps[name]
-      else
-        default = self.class.dependencies.fetch(name)
-        @resolved_deps[name] = default.is_a?(Proc) ? default.call : default
-      end
+      @resolved_deps.fetch(name) { @injected_deps.fetch(name) }
     end
 
     # Executes the operation.
@@ -68,15 +62,15 @@ module NextStation
         raise ValidationError, 'Validation is enforced but step :validation is missing from process block'
       end
 
-      @state = State.new(params, context, self.class.loaded_plugins)
+      state = State.new(params, context, self.class.loaded_plugins)
       lang = context[:lang] || :en
 
       self.class.loaded_plugins.each do |mod|
-        mod.on_operation_start(self, @state) if mod.respond_to?(:on_operation_start)
+        mod.on_operation_start(self, state) if mod.respond_to?(:on_operation_start)
       end
 
       begin
-        @state = execute_nodes(self.class.steps, @state)
+        state = execute_nodes(self.class.steps, state)
       rescue Halt => e
         result = if e.error
                    Result::Failure.new(e.error)
@@ -97,14 +91,14 @@ module NextStation
                  end
 
         self.class.loaded_plugins.each do |mod|
-          mod.on_operation_stop(self, result) if mod.respond_to?(:on_operation_stop)
+          mod.on_operation_stop(self, result, state) if mod.respond_to?(:on_operation_stop)
         end
 
         monitor.publish('operation.stop',
                         operation: self.class.name,
                         duration: duration(start_time),
                         result: result,
-                        state: @state)
+                        state: state)
         return result
       rescue NextStation::ValidationError => e
         raise e
@@ -120,38 +114,38 @@ module NextStation
         )
 
         self.class.loaded_plugins.each do |mod|
-          mod.on_operation_stop(self, result) if mod.respond_to?(:on_operation_stop)
+          mod.on_operation_stop(self, result, state) if mod.respond_to?(:on_operation_stop)
         end
 
         monitor.publish('operation.stop',
                         operation: self.class.name,
                         duration: duration(start_time),
                         result: result,
-                        state: @state)
+                        state: state)
         return result
       end
 
       key = self.class.result_key || :result
-      unless @state.key?(key)
+      unless state.key?(key)
         raise NextStation::MissingResultKeyError, "Missing result key #{key.inspect} in state. " \
                                                  'Operations must set this key or use result_at to specify another one.'
       end
 
       result = Result::Success.new(
-        @state[key],
+        state[key],
         schema: self.class.result_class,
         enforced: self.class.schema_enforced?
       )
 
       self.class.loaded_plugins.each do |mod|
-        mod.on_operation_stop(self, result) if mod.respond_to?(:on_operation_stop)
+        mod.on_operation_stop(self, result, state) if mod.respond_to?(:on_operation_stop)
       end
 
       monitor.publish('operation.stop',
                       operation: self.class.name,
                       duration: duration(start_time),
                       result: result,
-                      state: @state)
+                      state: state)
       result
     end
 
@@ -203,6 +197,7 @@ module NextStation
     # These are automatically routed to the configured logger by default.
     #
     # By default, NextStation logs to STDOUT using the standard Ruby Logger.
+    # @param state [NextStation::State] The state received by the current step (it knows the step name).
     # @param [Symbol] level The log level.
     # @option level [Symbol] :info Informational message
     # @option level [Symbol] :warn  Warning condition
@@ -211,15 +206,15 @@ module NextStation
     # @option level [Symbol] :debug Debugging message
     # @param message [String] The log message.
     # @param payload [Hash] Additional metadata for the log.
-    # @example publish_log :info, 'simple log message'
-    # @example publish_log :info, 'log with custom payload', user_id: 5, hello: 'world'
-    def publish_log(level, message, payload = {})
+    # @example publish_log state, :info, 'simple log message'
+    # @example publish_log state, :info, 'log with custom payload', user_id: 5, hello: 'world'
+    def publish_log(state, level, message, payload = {})
       NextStation.config.monitor.publish(
         'log.custom',
         level: level,
         message: message,
         operation: self.class.name,
-        step_name: @state&.current_step,
+        step_name: state.current_step,
         payload: payload
       )
     end
@@ -258,6 +253,15 @@ module NextStation
     end
 
     private
+
+    # Resolves every declared dependency once, when the operation is built: the injected value wins over the default.
+    # @param injected [Hash]
+    # @return [Hash{Symbol => Object}]
+    def resolve_dependencies(injected)
+      self.class.dependencies.to_h do |name, default|
+        [name, injected.fetch(name) { default.is_a?(Proc) ? default.call : default }]
+      end
+    end
 
     def duration(start_time)
       ((Process.clock_gettime(Process::CLOCK_MONOTONIC) - start_time) * 1000).round(2)

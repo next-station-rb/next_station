@@ -66,8 +66,9 @@ RSpec.describe 'Dependency Injection' do
       end
     end
 
+    # Resolved once when the instance is built, never during `call`.
     operation = op_class.new
-    expect(lazy_called).to eq(0)
+    expect(lazy_called).to eq(1)
     operation.call
     expect(lazy_called).to eq(1)
     operation.call # Should probably memoize per instance? Or per call?

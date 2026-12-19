@@ -36,7 +36,7 @@ RSpec.describe 'NextStation Logging and Monitoring' do
     end
 
     def first_step(state)
-      publish_log(:info, 'First step executed', detail: 'some detail')
+      publish_log(state, :info, 'First step executed', detail: 'some detail')
       state
     end
 

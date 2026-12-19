@@ -34,7 +34,7 @@ class UserOnboarding < NextStation::Operation
   def send_welcome_email(state)
     # ... custom logic to email sender, for example, EmailSender.send(state.params[:email])
 
-    publish_log :info, "Welcome email sent"
+    publish_log state, :info, "Welcome email sent"
     state
   end
 

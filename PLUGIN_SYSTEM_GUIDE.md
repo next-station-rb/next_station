@@ -97,7 +97,7 @@ module MyPlugin
     # logic
   end
 
-  def self.on_operation_stop(operation, result)
+  def self.on_operation_stop(operation, result, state)
     # logic
   end
 
@@ -132,14 +132,14 @@ def self.on_operation_start(operation, state)
 end
 ```
 
-#### `on_operation_stop(operation, result)`
+#### `on_operation_stop(operation, result, state)`
 Called once after the operation completes, whether it succeeded, failed, or was halted.
 
 **Example: Log Operation Result**
 ```ruby
-def self.on_operation_stop(operation, result)
+def self.on_operation_stop(operation, result, state)
   status = result.success? ? "SUCCESS" : "FAILURE"
-  operation.publish_log(:info, "Operation #{operation.class.name} finished with status: #{status}")
+  operation.publish_log(state, :info, "Operation #{operation.class.name} finished with status: #{status}")
 end
 ```
 
@@ -149,9 +149,9 @@ Wraps the execution of every single step. **Important:** You must `yield` to all
 **Example: Step Execution Logging**
 ```ruby
 def self.around_step(operation, node, state)
-  operation.publish_log(:debug, "Starting step: #{node.name}")
+  operation.publish_log(state, :debug, "Starting step: #{node.name}")
   result = yield
-  operation.publish_log(:debug, "Finished step: #{node.name}")
+  operation.publish_log(state, :debug, "Finished step: #{node.name}")
   result
 end
 ```

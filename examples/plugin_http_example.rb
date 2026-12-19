@@ -66,7 +66,7 @@ class FetchExamplePage < NextStation::Operation
   end
 
   def call_api(state)
-    publish_log :info, "Calling API with: #{self.class.config.http_client.base_url}"
+    publish_log state, :info, "Calling API with: #{self.class.config.http_client.base_url}"
     response = http_get("/")
     state[:response] = response
     state
@@ -75,8 +75,8 @@ class FetchExamplePage < NextStation::Operation
   def process_response(state)
     # Using the State extension defined in the plugin
     if state.response_received? && state.last_response_code == "200"
-      publish_log :info, "Success! Response code: #{state.last_response_code}"
-      publish_log :info, "Body length: #{state[:response].body.length}"
+      publish_log state, :info, "Success! Response code: #{state.last_response_code}"
+      publish_log state, :info, "Body length: #{state[:response].body.length}"
       # In NextStation, you just return the state (or a hash that will be merged into state)
       # To signal success with data, the operation's result_key must match what we return or what's in state.
       state[:content_length] = state[:response].body.length

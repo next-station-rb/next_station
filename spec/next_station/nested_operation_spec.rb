@@ -137,20 +137,14 @@ RSpec.describe 'Nested Operations' do
         end
       end
 
+      calls = 0 # counted in a closure: operations hold no per-call state
       parent_op = Class.new(NextStation::Operation) do
-        attr_reader :calls
-
-        def initialize(deps: {})
-          super
-          @calls = 0
-        end
-
         process do
           step :call_child, attempts: 3, retry_if: ->(_state, _error) { true }
         end
 
         define_method :call_child do |state|
-          @calls += 1
+          calls += 1
           call_operation(state, child_failing, with_params: {})
         end
       end
@@ -158,7 +152,7 @@ RSpec.describe 'Nested Operations' do
       op = parent_op.new
       result = op.call
       expect(result).to be_failure
-      expect(op.calls).to eq(3)
+      expect(calls).to eq(3)
     end
   end
 end

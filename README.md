@@ -79,7 +79,7 @@ class UserOnboarding < NextStation::Operation
     state[:email_id] = email.id
 
     # NextStation Also have a custom logger. Outputs to plaintext in Development and to JSON in Production.
-    publish_log :info, "Welcome email sent"
+    publish_log state, :info, "Welcome email sent"
     state
   end
 
@@ -160,6 +160,16 @@ class ExampleOperation < NextStation::Operation
 end
 
 ```
+
+### Operations are stateless
+
+An operation instance holds only its dependencies, and it is frozen after `.new`. Everything that belongs to one
+execution (params, context, step data, current step, attempt number) lives in the `State` created by `call` and
+passed to each step. This means a single instance can be built once (for example registered in a DI container) and
+called concurrently from many threads, and each call sees only its own `State`.
+
+Because of that, never keep per-call data in instance variables: assigning one inside a step raises `FrozenError`.
+Put it in the state instead (`state[:key] = value`).
 
 ### Result
 
@@ -464,7 +474,8 @@ logs.
 
 ### Bult-in Logging
 
-Inside your operation steps, you can use `publish_log` to broadcast custom events. These are automatically routed to the
+Inside your operation steps, you can use `publish_log(state, ...)` to broadcast custom events (the `state` is the
+one the step received; it is how the log knows the current step). These are automatically routed to the
 configured logger by default.
 
 ```ruby
@@ -472,7 +483,7 @@ configured logger by default.
 class CreateUser < NextStation::Operation
   def persist(state)
     # ... logic ...
-    publish_log(:info, "User persisted successfully", user_id: state[:user_id])
+    publish_log(state, :info, "User persisted successfully", user_id: state[:user_id])
     state
   end
 end
@@ -561,7 +572,9 @@ NextStation includes a lightweight Dependency Injection (DI) system to help you 
 
 ### Declaring Dependencies
 
-Use the `depends` method to declare dependencies and their defaults. Defaults can be static values or lazy lambdas:
+Use the `depends` method to declare dependencies and their defaults. Defaults can be static values or lambdas.
+Lambdas are called once, when the operation is built with `.new` (not on every `call`), so the same instance can be
+reused safely across requests and threads:
 
 ```ruby
 class CreateUser < NextStation::Operation

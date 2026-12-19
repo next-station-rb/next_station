@@ -9,7 +9,7 @@ RSpec.describe 'Plugin System' do
         @start_called = true
       end
 
-      def self.on_operation_stop(_operation, _result)
+      def self.on_operation_stop(_operation, _result, _state)
         @stop_called = true
       end
 
