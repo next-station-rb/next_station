@@ -70,10 +70,10 @@ module NextStation
       # The error a parent fails with when a nested operation fails (see {Operation#call_operation}).
       # @return [NextStation::Result::Error]
       def nested_error(parent_class, child_class, error, locale)
-        definition = parent_class.error_definitions[error.type]
-        return error if definition.nil? || definition.equal?(child_class.error_definitions[error.type])
+        definition = parent_class.definition.error_definitions[error.type]
+        return error if definition.nil? || definition.equal?(child_class.definition.error_definitions[error.type])
         # The gem's own generic `:validation` says less than whatever the child built.
-        return error if definition.equal?(NextStation::Operation.error_definitions[error.type])
+        return error if definition.equal?(NextStation::Operation.definition.error_definitions[error.type])
 
         build_failure(parent_class, error.type, locale, msg_keys: error.msg_keys, details: error.details).error
       rescue NextStation::ErrorMessageError
@@ -111,7 +111,7 @@ module NextStation
       # @param operation_class [Class]
       # @raise [ValidationError] When validation is enforced but the process has no `step :validation`.
       def enforce_validation_step!(operation_class)
-        return unless operation_class.validation_enforced? && !operation_class.has_step?(:validation)
+        return unless operation_class.definition.validation_step_missing
 
         raise ValidationError, 'Validation is enforced but step :validation is missing from process block'
       end
@@ -121,15 +121,16 @@ module NextStation
       # @return [NextStation::Result::Success]
       # @raise [MissingResultKeyError] When the step flow never set the result key.
       def success_result(operation_class, state)
-        key = operation_class.result_key || :result
+        definition = operation_class.definition
+        key = definition.result_key
         unless state.key?(key)
           raise NextStation::MissingResultKeyError,
                 "Missing result key #{key.inspect} in state. Operations must set this key or use result_at to specify another one."
         end
 
         Result::Success.new(state[key],
-                            schema: operation_class.result_class,
-                            enforced: operation_class.schema_enforced?)
+                            schema: definition.result_class,
+                            enforced: definition.schema_enforced)
       end
 
       # A `Halt` carries either a declared error type (`error!`) or a ready-made error (from a child operation).
@@ -157,10 +158,11 @@ module NextStation
 
       # @raise [RuntimeError] When the error type was never declared with `errors`.
       def build_failure(operation_class, type, locale, msg_keys:, details:)
-        definition = operation_class.error_definitions[type]
+        compiled = operation_class.definition
+        definition = compiled.error_definitions[type]
         raise "Undeclared error type: #{type}" unless definition
 
-        scopes = Localization.scopes_for(operation_class)
+        scopes = compiled.scopes || Localization.scopes_for(operation_class)
         backend = Localization.backend_for(operation_class)
         translator = ->(other) { definition.resolve_message(other, msg_keys, scopes: scopes, backend: backend) }
         Result::Failure.new(
@@ -184,7 +186,7 @@ module NextStation
         payload = { operation: operation.class.name, duration: duration(start_time), result: result, state: state,
                     **current_call }
         payload[:exception] = rescued if rescued
-        NextStation.config.monitor.publish('operation.stop', **payload)
+        NextStation.config[:monitor].publish('operation.stop', **payload)
         result
       end
 
@@ -196,7 +198,7 @@ module NextStation
       # once. The hooks run first, so {NextStation.already_reported?} tells them the same.
       def raise_unexpected(operation, error, state, start_time)
         notify_plugins(operation, :on_operation_error, error, state)
-        monitor = NextStation.config.monitor
+        monitor = NextStation.config[:monitor]
         monitor.register_event('operation.error') # no-op when already registered; custom monitors may lack it
         monitor.publish('operation.error',
                         operation: operation.class.name,
@@ -225,7 +227,7 @@ module NextStation
 
       # Calls `hook` on every loaded plugin that implements it.
       def notify_plugins(operation, hook, *args)
-        operation.class.loaded_plugins.each do |mod|
+        operation.class.definition.plugins.each do |mod|
           mod.public_send(hook, operation, *args) if mod.respond_to?(hook)
         end
       end

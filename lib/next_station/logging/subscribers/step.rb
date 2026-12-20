@@ -17,6 +17,8 @@ module NextStation
 
         # @param event [Dry::Monitor::Event]
         def on_start(event)
+          return unless loggable?(:debug)
+
           log_event(event, level: :debug, extra_data: {
             message: "Started step: #{event[:step]} in #{event[:operation]}",
             event_kind: 'step.start',
@@ -27,6 +29,8 @@ module NextStation
 
         # @param event [Dry::Monitor::Event]
         def on_stop(event)
+          return unless loggable?(:debug)
+
           log_event(event, level: :debug, extra_data: {
             message: "Completed step: #{event[:step]} in #{event[:operation]}",
             event_kind: 'step.stop',
@@ -40,6 +44,8 @@ module NextStation
 
         # @param event [Dry::Monitor::Event]
         def on_retry(event)
+          return unless loggable?(:warn)
+
           log_event(event, level: :warn, extra_data: {
             message: "Retrying step: #{event[:step]} (attempt #{event[:attempt]})",
             event_kind: 'step.retry',

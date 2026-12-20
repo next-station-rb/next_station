@@ -26,7 +26,7 @@ module NextStation
 
     # @return [Boolean] Whether operations and steps open spans.
     def enabled?
-      NextStation.config.tracing && available?
+      NextStation.config[:tracing] && available?
     end
 
     # @return [Hash{Symbol => String}] `trace_id` and `span_id` of the current span, or none outside a span.

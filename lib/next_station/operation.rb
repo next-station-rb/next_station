@@ -2,7 +2,9 @@
 
 require_relative 'operation/errors'
 require_relative 'operation/node'
+require_relative 'operation/definition'
 require_relative 'operation/lifecycle'
+require_relative 'operation/step_runner'
 require_relative 'operation/class_methods'
 
 module NextStation
@@ -77,12 +79,12 @@ module NextStation
       # The span (with `config.tracing`) covers the whole call, so every line it logs carries its ids.
       Tracing.in_operation(self.class, frame) do |span|
         params = Lifecycle.input_params(params)
-        NextStation.config.monitor.publish('operation.start',
+        NextStation.config[:monitor].publish('operation.start',
                                            operation: self.class.name, params: params, context: context, **frame)
         start_time = Process.clock_gettime(Process::CLOCK_MONOTONIC)
         Lifecycle.enforce_validation_step!(self.class)
 
-        state = State.new(params, context, self.class.loaded_plugins,
+        state = State.new(params, context, self.class.definition.plugins,
                           i18n_backend: Localization.backend_for(self.class))
         Lifecycle.notify_plugins(self, :on_operation_start, state)
 
@@ -92,7 +94,7 @@ module NextStation
         # failure that could not be built (for instance a message template naming a missing key).
         result = begin
           built = begin
-            state = execute_nodes(self.class.steps, state)
+            state = execute_nodes(self.class.definition.steps, state)
             Lifecycle.success_result(self.class, state)
           rescue Halt => e
             Lifecycle.failure_from_halt(self.class, e, state.locale)
@@ -123,7 +125,7 @@ module NextStation
       contract_class = self.class.validation_contract_class
       raise ValidationError, 'Step :validation called but no contract defined via validate_with' unless contract_class
 
-      return state unless self.class.validation_enforced?
+      return state unless self.class.definition.validation_enforced
 
       contract = self.class.validation_contract_instance
       result = contract.call(state.params)
@@ -165,7 +167,7 @@ module NextStation
     # @example publish_log state, :info, 'simple log message'
     # @example publish_log state, :info, 'log with custom payload', user_id: 5, hello: 'world'
     def publish_log(state, level, message, payload = {})
-      NextStation.config.monitor.publish(
+      NextStation.config[:monitor].publish(
         'log.custom',
         level: level,
         message: message,
@@ -226,17 +228,19 @@ module NextStation
 
     private
 
+    EMPTY_DEPS = {}.freeze
+    private_constant :EMPTY_DEPS
+
     # Resolves every declared dependency once, when the operation is built: the injected value wins over the default.
     # @param injected [Hash]
     # @return [Hash{Symbol => Object}]
     def resolve_dependencies(injected)
-      self.class.dependencies.to_h do |name, default|
+      declared = self.class.definition.dependencies
+      return EMPTY_DEPS if declared.empty?
+
+      declared.to_h do |name, default|
         [name, injected.fetch(name) { default.is_a?(Proc) ? default.call : default }]
       end
-    end
-
-    def duration(start_time)
-      ((Process.clock_gettime(Process::CLOCK_MONOTONIC) - start_time) * 1000).round(2)
     end
 
     def execute_nodes(nodes, state)
@@ -248,7 +252,7 @@ module NextStation
     def execute_node(node, state)
       case node.type
       when :step
-        execute_step(node, state)
+        StepRunner.run(self, node, state, self.class.definition.plugins)
       when :branch
         execute_branch(node, state)
       when :transaction
@@ -261,115 +265,12 @@ module NextStation
       end
     end
 
-    def execute_step(node, state)
-      skip_condition = node.options[:skip_if]
-      return state if skip_condition&.call(state)
-
-      state.set_current_step(node.name)
-
-      retry_if = node.options[:retry_if]
-      max_attempts = node.options[:attempts] || 1
-      delay = node.options[:delay] || 0
-      attempts = 0
-      monitor = NextStation.config.monitor
-
-      loop do
-        attempts += 1
-        state.set_step_attempt(attempts)
-
-        # One span per attempt. `return` ends the step; `next` ends the block, and the attempt with it, to retry.
-        Tracing.in_step(self.class, node.name, attempts) do |span|
-          monitor.publish('step.start', operation: self.class.name, step: node.name, state: state, attempt: attempts)
-          start_time = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-
-          begin
-            result = wrap_in_hooks(node, state) do |current_state|
-              send(node.name, current_state)
-            end
-
-            unless result.is_a?(NextStation::State)
-              class_name = self.class.name || 'AnonymousOperation'
-              raise NextStation::StepReturnValueError,
-                    "Step '#{node.name}' in #{class_name} must return a NextStation::State object, but it returned #{result.class} (#{result.inspect})."
-            end
-
-            if retry_if && attempts < max_attempts && retry_if.call(result, nil)
-              monitor.publish('step.retry',
-                              operation: self.class.name,
-                              step: node.name,
-                              state: result,
-                              attempt: attempts,
-                              duration: duration(start_time))
-              Tracing.record_retry(span, nil)
-              next
-            end
-
-            self.class.loaded_plugins.each do |mod|
-              mod.on_step_success(self, node, result) if mod.respond_to?(:on_step_success)
-            end
-
-            monitor.publish('step.stop',
-                            operation: self.class.name,
-                            step: node.name,
-                            state: result,
-                            attempt: attempts,
-                            duration: duration(start_time))
-            return result
-          rescue StandardError, Halt => e # a Failure (`error!`, a nested operation) can be retried too
-            if retry_if && attempts < max_attempts && retry_if.call(state, e)
-              monitor.publish('step.retry',
-                              operation: self.class.name,
-                              step: node.name,
-                              state: state,
-                              attempt: attempts,
-                              error: e,
-                              duration: duration(start_time))
-              Tracing.record_retry(span, e)
-              next
-            end
-
-            self.class.loaded_plugins.each do |mod|
-              mod.on_step_failure(self, node, state, e) if mod.respond_to?(:on_step_failure)
-            end
-
-            monitor.publish('step.stop',
-                            operation: self.class.name,
-                            step: node.name,
-                            state: state,
-                            attempt: attempts,
-                            error: e,
-                            duration: duration(start_time))
-            raise e
-          end
-        end
-        # Only a retry gets here: the attempt's span has ended, so the delay is not counted in it.
-        sleep(delay) if delay.positive?
-      end
-    end
-
     def execute_branch(node, state)
       condition = node.options[:condition]
       if condition.call(state)
         execute_nodes(node.children, state)
       else
         state
-      end
-    end
-
-    def wrap_in_hooks(node, state, &block)
-      around_hooks = self.class.loaded_plugins.select { |p| p.respond_to?(:around_step) }
-      run_around_hooks(around_hooks, node, state, &block)
-    end
-
-    def run_around_hooks(hooks, node, state, &block)
-      if hooks.empty?
-        yield state
-      else
-        hook = hooks.first
-        remaining = hooks[1..]
-        hook.around_step(self, node, state) do
-          run_around_hooks(remaining, node, state, &block)
-        end
       end
     end
   end

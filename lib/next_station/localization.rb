@@ -28,7 +28,7 @@ module NextStation
 
     # @return [Boolean] Whether texts are looked up through the i18n gem (`config.i18n`).
     def i18n?
-      NextStation.config.i18n && defined?(::I18n) ? true : false
+      NextStation.config[:i18n] && defined?(::I18n) ? true : false
     end
 
     # @return [GlobalI18n, nil] The backend of operations without one of their own.
@@ -45,7 +45,7 @@ module NextStation
     # @param backend [#default_locale, nil]
     # @return [Symbol] `config.default_locale`; when unset, the backend's default locale, else `:en`.
     def default_locale(backend = default_backend)
-      NextStation.config.default_locale || backend&.default_locale&.to_sym || :en
+      NextStation.config[:default_locale] || backend&.default_locale&.to_sym || :en
     end
 
     # The locale of a run: `context[:locale]`, then the backend's current locale, then {default_locale}.
@@ -81,7 +81,7 @@ module NextStation
     def find(locale, subject, backend = default_backend, &block)
       found = first_found(candidates(locale), &block)
       return found unless found.nil?
-      if NextStation.config.missing_translation == :raise
+      if NextStation.config[:missing_translation] == :raise
         raise NextStation::MissingTranslationError, "No #{locale.inspect} translation for #{subject}"
       end
 

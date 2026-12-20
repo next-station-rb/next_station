@@ -115,6 +115,14 @@ An operation instance holds only its dependencies and is frozen after `.new`. Ev
 lives in its `State`, so one instance can be built once (for example in a DI container) and called from many threads
 at the same time. Assigning an instance variable inside a step raises `FrozenError`: use the state instead.
 
+`CreateUser.call(params)` builds an instance on every call, so it resolves the `depends` defaults (and any
+constructor injection) each time. In a hot path, build the instance once and reuse it:
+
+```ruby
+CREATE_USER = CreateUser.new
+CREATE_USER.call(params)
+```
+
 ### Result
 
 `call` returns a `NextStation::Result::Success` or a `NextStation::Result::Failure`:
@@ -248,7 +256,8 @@ end
 `msg_keys` fill the message template; `details` travel to the caller as they are.
 
 `error!` raises an internal exception that is not a `StandardError`, so a step with `rescue => e` cannot swallow
-the `Failure` by mistake (from `error!` or from a nested operation).
+the `Failure` by mistake (from `error!` or from a nested operation). It carries no backtrace: it is flow control, not
+a bug, and skipping the backtrace makes a `Failure` much cheaper, above all on JRuby.
 
 ### Unexpected exceptions and `rescue_from`
 

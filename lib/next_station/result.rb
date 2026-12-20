@@ -54,7 +54,7 @@ module NextStation
         @raw_value = value
         @schema = schema
         @enforced = enforced
-        @validated_value = nil
+        @value = nil
       end
 
       def value

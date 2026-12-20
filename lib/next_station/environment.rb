@@ -24,7 +24,13 @@ module NextStation
     # Returns the current environment name. Defaults to 'development' if none is found.
     # @return [String]
     def current
-      @current || env_vars.map { |var| ENV[var] }.compact.first || 'development'
+      return @current if @current
+
+      env_vars.each do |var|
+        value = ENV.fetch(var, nil)
+        return value if value
+      end
+      'development'
     end
 
     # Checks if the current environment is production.

@@ -53,7 +53,7 @@ module NextStation
     # @param state [NextStation::State] The final state, passed to each callback.
     # @return [void]
     def after_commit(operation, state)
-      names = operation.class.after_commit_callbacks
+      names = operation.class.definition.after_commit_callbacks
       return if names.empty?
 
       run = lambda do

@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+
+### Performance
+
+No public API changes. A call costs about half as much on CRuby with YJIT, and a `Failure` up to five times less on
+JRuby (benchmarks of a 3 step operation, with validation, nested, and failing).
+
+- What a call reads from its class (steps, plugins, dependencies, error definitions, `rescue_from` mappings,
+  `after_commit` callbacks, the result settings) is derived once and kept until any DSL macro changes an operation,
+  instead of walking the class and its parents on every call. A step or dependency that a parent gains later is
+  still seen by its subclasses.
+- `error!` and a failing nested operation no longer capture a backtrace: the internal `Operation::Halt` is flow
+  control, and its `backtrace` is now empty (it is visible only in `retry_if` and in the `on_step_failure` hook).
+- The logging subscribers check the level before building a line, and reuse the default formatters.
+- Hot paths read settings with `NextStation.config[:name]`, which skips dry-configurable's `method_missing`.
+- `State` defines `[]`, `[]=`, `fetch`, `key?`, `has_key?`, `to_h`, `merge` and `merge!` itself instead of
+  delegating them with `Forwardable`.
+- A step's retry loop no longer leaves blocks with `next` or `return`, which JRuby implements with exceptions.
+
 ## 1.0.0
 
 Requires Ruby 4.0 or newer (CRuby, or JRuby 10.1 or newer). This release breaks the 0.x API in several places; the README describes every feature

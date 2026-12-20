@@ -22,6 +22,8 @@ module NextStation
 
         # @param event [Dry::Monitor::Event]
         def on_start(event)
+          return unless loggable?(:info)
+
           log_event(event, extra_data: {
             message: "Started operation: #{event[:operation]}",
             event_kind: 'operation.start'

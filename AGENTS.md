@@ -172,6 +172,23 @@ When writing code intended to benefit from YJIT:
 - Avoid methods that just call another method
 - Ruby method calls are costly. Avoid things such as methods that only return a value from a hash
 
+### What the hot path already relies on
+
+- A call reads its class through `self.class.definition` (`Operation::Definition`), never through the public readers
+  (`steps`, `dependencies`, `error_definitions`...), which walk the parents and allocate. A new DSL macro that changes
+  what a call reads must be added to `DefinitionTracking::MACROS`, so the definitions are built again after it.
+- Read settings with `NextStation.config[:name]` in code that runs on every call or every log line:
+  `NextStation.config.name` goes through dry-configurable's `method_missing`, several times slower.
+- Step execution lives in `Operation::StepRunner` and the rest of `call` in `Operation::Lifecycle`, not in private
+  methods of the operation, where a step with the same name would replace them.
+- Flow control does not jump out of blocks (`next`, `return` or `break` inside a block): JRuby implements those
+  jumps with exceptions. Return a value instead (see `StepRunner::RETRY`).
+- `Operation::Halt` carries no backtrace. An exception used for flow control must not capture one: on JRuby,
+  capturing it costs tens of microseconds.
+- Logging subscribers check `loggable?(level)` before building a line.
+- `benchmark-ips` and `stackprof` are not dependencies: measure with a throwaway script before and after a
+  change that claims to be faster, on YJIT and on JRuby.
+
 ### JRuby Considerations
 
 When targeting JRuby compatibility and performance:

@@ -62,5 +62,24 @@ RSpec.describe NextStation::State do
       subject[:added] = true
       expect(subject.to_h).to eq({ params: params, added: true })
     end
+
+    it 'supports fetch with a default or a block, and raises KeyError without them' do
+      expect(subject.fetch(:missing, :default)).to eq(:default)
+      expect(subject.fetch(:missing) { |key| "no #{key}" }).to eq('no missing')
+      expect { subject.fetch(:missing) }.to raise_error(KeyError)
+    end
+
+    it 'supports has_key?, merge and merge! like its data Hash' do
+      expect(subject.has_key?(:params)).to be true # rubocop:disable Style/PreferredHashMethods
+      expect(subject.merge(extra: 1)).to eq({ params: params, extra: 1 })
+      expect(subject.key?(:extra)).to be false
+
+      subject.merge!(extra: 1)
+      expect(subject[:extra]).to eq(1)
+    end
+
+    it 'supports to_h with a block' do
+      expect(subject.to_h { |key, value| [key.to_s, value] }).to eq({ 'params' => params })
+    end
   end
 end

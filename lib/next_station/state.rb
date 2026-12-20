@@ -1,14 +1,43 @@
 # frozen_string_literal: true
 
-require 'forwardable'
-
 module NextStation
   # Holds the mutable state during operation execution.
   #
   # It wraps a data hash and provides access to params and context.
   class State
-    extend Forwardable
-    def_delegators :@data, :[], :[]=, :fetch, :key?, :has_key?, :to_h, :merge, :merge!
+    # The data Hash methods a step uses, written out instead of delegated with Forwardable: steps call `[]` and
+    # `[]=` all the time, and a plain method is several times cheaper than a generated delegator, on YJIT and JRuby.
+
+    # @param key [Object]
+    # @return [Object, nil]
+    def [](key) = @data[key]
+
+    # @param key [Object]
+    # @param value [Object]
+    # @return [Object] The value.
+    def []=(key, value)
+      @data[key] = value
+    end
+
+    # @see Hash#fetch
+    def fetch(...) = @data.fetch(...)
+
+    # @param key [Object]
+    # @return [Boolean]
+    def key?(key) = @data.key?(key)
+
+    # @param key [Object]
+    # @return [Boolean]
+    def has_key?(key) = @data.key?(key) # rubocop:disable Naming/PredicatePrefix -- the Hash method it mirrors
+
+    # @see Hash#to_h
+    def to_h(&) = @data.to_h(&)
+
+    # @see Hash#merge
+    def merge(...) = @data.merge(...)
+
+    # @see Hash#merge!
+    def merge!(...) = @data.merge!(...)
 
     # @return [Hash] The execution context.
     attr_reader :context

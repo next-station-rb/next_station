@@ -104,4 +104,33 @@ RSpec.describe 'NextStation::Operation Retry Logic' do
     expect(result).to be_success
     expect(result.value).to eq('finally')
   end
+
+  describe 'a Failure that is retried' do
+    let(:seen) { [] }
+    let(:operation_class) do
+      seen = self.seen
+      Class.new(NextStation::Operation) do
+        errors { error_type(:busy) { message en: 'Busy' } }
+        process do
+          step :reserve, retry_if: lambda { |_state, error|
+            seen << error
+            error.is_a?(NextStation::Operation::Halt)
+          }, attempts: 2
+        end
+
+        def reserve(_state)
+          error!(type: :busy)
+        end
+      end
+    end
+
+    it 'gives retry_if the Halt, which carries no backtrace (it is flow control, not a bug)' do
+      result = operation_class.call
+
+      expect(result.error.type).to eq(:busy)
+      expect(seen.size).to eq(1)
+      expect(seen.first.type).to eq(:busy)
+      expect(seen.first.backtrace).to eq([])
+    end
+  end
 end

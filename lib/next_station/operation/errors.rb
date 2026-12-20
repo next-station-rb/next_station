@@ -7,7 +7,13 @@ module NextStation
     # It is not a StandardError on purpose: a step with `rescue => e` (or `rescue StandardError`) must not swallow
     # a Failure from `error!` or from a nested operation and let the flow go on as if it succeeded. Database
     # adapters still roll back on it, since they rescue every Exception.
+    #
+    # It carries no backtrace (`backtrace` is empty): it is flow control, not a bug, and capturing the stack on every
+    # `error!` was the most expensive part of a Failure, above all on JRuby.
     class Halt < Exception # rubocop:disable Lint/InheritException
+      NO_BACKTRACE = [].freeze
+      private_constant :NO_BACKTRACE
+
       # @return [Symbol] The error type.
       attr_reader :type
       # @return [Hash] Keys for message interpolation.
@@ -22,6 +28,8 @@ module NextStation
       # @param details [Hash] Additional error details.
       # @param error [NextStation::Result::Error] An existing error object.
       def initialize(type: nil, msg_keys: {}, details: {}, error: nil)
+        super()
+        set_backtrace(NO_BACKTRACE) # a backtrace already set is not captured again by `raise`
         @type = type
         @msg_keys = msg_keys
         @details = details

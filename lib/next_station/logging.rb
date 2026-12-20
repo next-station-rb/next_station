@@ -35,12 +35,17 @@ module NextStation
       Logger.new(io).tap { |logger| logger.formatter = PLAIN_FORMATTER }
     end
 
+    # The default formatters keep no state, so every line reuses them instead of building one.
+    DEFAULT_CONSOLE = Formatter::Console.new
+    DEFAULT_JSON = Formatter::Json.new
+    private_constant :DEFAULT_CONSOLE, :DEFAULT_JSON
+
     # The formatter that renders NextStation lines: `config.log_formatter`, or by default `Console` in development
     # and `Json` anywhere else.
     # @return [#call]
     def self.formatter
-      NextStation.config.log_formatter ||
-        (NextStation.config.environment.development? ? Formatter::Console.new : Formatter::Json.new)
+      NextStation.config[:log_formatter] ||
+        (NextStation.config[:environment].development? ? DEFAULT_CONSOLE : DEFAULT_JSON)
     end
 
     # Renders an entry for `logger`. A logger that already has a NextStation formatter (the 0.x way of configuring
@@ -70,11 +75,12 @@ module NextStation
     # @param entry [Hash]
     # @return [Hash{Symbol => Object}, nil]
     def self.origin(entry)
-      origin = ORIGIN_KEYS.each_with_object({}) do |(key, source), found|
+      origin = nil
+      ORIGIN_KEYS.each do |key, source|
         value = entry[source]
-        found[key] = value if value
+        (origin ||= {})[key] = value if value
       end
-      origin.empty? ? nil : origin
+      origin
     end
 
     def self.nextstation_formatter?(formatter)

@@ -70,7 +70,10 @@ module NextStation
     module DependencyRouting
       # @raise [ArgumentError] When a name is given both in `deps:` and as a keyword, or when no one takes it.
       def new(*args, deps: {}, **keywords, &block)
-        own, others = deps.partition { |name, _| dependencies.key?(name) }.map(&:to_h)
+        return super(*args, **keywords, deps: deps, &block) if deps.empty?
+
+        declared = definition.dependencies
+        own, others = deps.partition { |name, _| declared.key?(name) }.map(&:to_h)
         twice = others.keys & keywords.keys
         unless twice.empty?
           raise ArgumentError, "#{name || 'The operation'} got #{twice.map(&:inspect).join(', ')} both in deps: " \
@@ -78,6 +81,23 @@ module NextStation
         end
 
         super(*args, **keywords, **others, deps: own, &block)
+      end
+    end
+
+    # Moves {Definition.generation} forward after every DSL macro, so each class builds its definition again.
+    # @api private
+    module DefinitionTracking
+      # The macros that change what a call reads from its class.
+      MACROS = %i[errors rescue_from after_commit result_at result_schema enforce_result_schema
+                  disable_result_schema process step branch validate_with force_validation! skip_validation!
+                  depends plugin].freeze
+
+      MACROS.each do |macro|
+        define_method(macro) do |*args, **keywords, &block|
+          super(*args, **keywords, &block)
+        ensure
+          Definition.changed!
+        end
       end
     end
 
@@ -96,7 +116,7 @@ module NextStation
 
         return superclass.transaction_adapter if superclass.respond_to?(:transaction_adapter)
 
-        NextStation.config.transaction_adapter
+        NextStation.config[:transaction_adapter]
       end
 
       # Defines error types for the operation.
@@ -170,7 +190,7 @@ module NextStation
       def error_type_for_exception(exception)
         return nil if exception.is_a?(NextStation::Error) # the gem's own misuse errors are never converted
 
-        exception_mappings.find { |klass, _type| exception.is_a?(klass) }&.last
+        definition.exception_mappings.find { |klass, _type| exception.is_a?(klass) }&.last
       end
 
       # Declares methods to call once the operation succeeded and its writes are committed: when the outermost
@@ -470,6 +490,19 @@ module NextStation
         inherited.empty? ? own_plugins : (inherited + own_plugins).uniq
       end
 
+      # What a call reads from this class, built again after any DSL change (see {Definition}).
+      # @return [Definition]
+      # @api private
+      def definition
+        cached = @next_station_definition if defined?(@next_station_definition)
+        generation = Definition.generation
+        return cached if cached&.generation == generation
+
+        built = Definition.build(self, generation)
+        @next_station_definition = built unless frozen?
+        built
+      end
+
       # @return [Array<Module>] The `DSL` modules of the loaded plugins, available in `process` blocks.
       def node_dsl_modules
         loaded_plugins.filter_map { |mod| mod::DSL if mod.const_defined?(:DSL) }
@@ -520,5 +553,7 @@ module NextStation
         @own_after_commit_callbacks ||= []
       end
     end
+
+    ClassMethods.prepend(DefinitionTracking)
   end
 end
