@@ -1303,6 +1303,9 @@ Rails.logger.info("User #{state[:user].id} persisted")
 publish_log(state, :info, "User #{state[:user].id} persisted")
 ```
 
+The plugin also sets `AllowedMethods: [message]` for `Style/FormatStringToken`, which would flag the `%{key}` of the
+messages in `errors`. If your app sets `AllowedMethods` for that cop, include `message` in your list.
+
 `NextStation/DryOperationParent` is for Hanami apps, where dry-operation has a similar name: it flags operations in
 `app/` and `slices/` that inherit from `Dry::Operation` or from the app's own `Operation` (`Bookshelf::Operation`). It is
 off by default; `hanami next_station install` enables it. Turn it off in an app that uses both gems:

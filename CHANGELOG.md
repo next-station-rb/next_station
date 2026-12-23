@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- The RuboCop plugin lets the messages of `errors` use `%{key}`: `Style/FormatStringToken` no longer flags it inside
+  `message`.
+
 ## 1.1.0
 
 - `hanami next_station install` writes a skill (`.agents/skills/next-station`) and a sub agent
