@@ -124,6 +124,9 @@ A field can be lost without any error: the contract drops the params it does not
 of fields, and ROM drops the attributes that have no column. The operation answers for the field until it reaches the
 repo; the column belongs to whoever owns the database schema.
 
+The first loss leaves a trace in development and test: `CreateUser dropped params not in its contract: phone` in the log
+(`log/test.log` for the specs). Add the field to the contract, unless clients must not set it.
+
 1. Declare it in the contract of **every** operation that takes it, usually the one that creates and the one that updates.
 2. Pass it on in the step that saves: `create(email: email)` loses the phone even if the contract has it.
 3. Add it to the `result_schema` and to the action's response, when they list their fields.

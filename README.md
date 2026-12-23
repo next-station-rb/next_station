@@ -340,6 +340,35 @@ end
   `NextStation::ValidationError`. `skip_validation!` turns validation off (the step does nothing), and
   `force_validation!` turns it back on, for instance in a subclass.
 
+### Params the contract drops
+
+A contract drops the params it does not declare, so clients cannot choose what gets saved. A field you forgot to add is
+dropped too, so in development and test NextStation logs a warning with its name, never its value:
+
+```text
+CreateUser dropped params not in its contract: phone, address.zip
+```
+
+The result does not change. `config.warn_dropped_params` turns it off (`false`) or on in every environment (`true`).
+Some params are left out of the warning, because contracts skip them on purpose:
+
+- form fields: `_csrf_token`, `authenticity_token`, `_method`, `utf8`, `commit`, `button`;
+- what Rails adds: `controller`, `action`, `format`;
+- columns the database fills in: `created_at`, `updated_at`.
+
+Add yours, written as the warning prints them. A name without a dot is a top level param only:
+
+```ruby
+NextStation.configure do |config|
+  config.ignored_dropped_params += [:tracking_id, "address.zip"]
+end
+```
+
+If your app has a real field with one of those names, assign the whole list instead, without it. The warning is a
+`publish_log`, so a spec can check it: `expect { result }.not_to publish_log(:warn, /dropped params/)`.
+
+To reject those params instead, with a `:validation` failure, set `config.validate_keys = true` inside `validate_with`.
+
 ### The validation message
 
 The default message is "One or more parameters are invalid. See validation details." (in English and Spanish).
@@ -816,6 +845,8 @@ NextStation.configure do |config|
   config.i18n = false                      # turned on by the Railtie
   config.tracing = false                   # true: OpenTelemetry spans for operations and steps
   config.structured_logging = false        # true: message plus keywords for the logger; turned on with Hanami
+  config.warn_dropped_params = nil         # nil: in development and test; true or false: in every environment
+  config.ignored_dropped_params += [:ref]  # params that warning leaves out, on top of the usual ones
 end
 ```
 

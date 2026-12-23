@@ -70,6 +70,10 @@ validate_with Bookshelf::Contracts::Users::AddressContract
 Invalid params end in a `Failure` of type `:validation`, whose `details` are `{ email: ["must be filled"] }`. Keep checks
 that need the database in a step that calls `error!`, not in the contract.
 
+Params the contract does not declare are dropped, with a warning in the log in development and test. When one is dropped
+on purpose, silence it with `config.ignored_dropped_params += [:tracking_id]` in `NextStation.configure`; do not add it to
+the contract only to avoid the warning.
+
 ## Errors
 
 ```ruby

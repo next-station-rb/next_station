@@ -131,7 +131,9 @@ module NextStation
       result = contract.call(state.params)
 
       if result.success?
-        state[:params] = result.to_h
+        params = result.to_h
+        DroppedParams.report(self, state, params) if DroppedParams.warn?
+        state[:params] = params
         state
       else
         errors = Localization.validation_errors(result, state.locale)

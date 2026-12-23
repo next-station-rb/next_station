@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- In development and test, an operation logs a warning with the names of the params its contract dropped, since a field
+  someone forgot to declare was lost in silence. `config.warn_dropped_params` controls it, and
+  `config.ignored_dropped_params` lists the ones to leave out, with the usual ones (form tokens, `controller`,
+  `created_at`...) by default.
 - The generated specs and tests check the contract: one example for each param, which must appear in the `details`,
   instead of a single one without params.
 - The skill tells how to add a field to an operation without losing it on the way to the database, and no longer touches

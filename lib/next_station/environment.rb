@@ -4,7 +4,7 @@ module NextStation
   # Detects the current environment (e.g., development, production)
   # based on a configurable set of environment variables.
   class Environment
-    attr_accessor :env_vars, :production_names, :development_names
+    attr_accessor :env_vars, :production_names, :development_names, :test_names
     attr_writer :current
 
     def initialize
@@ -16,6 +16,9 @@ module NextStation
       
       # Names that are considered to be a "development" environment.
       @development_names = %w[development dev]
+
+      # Names that are considered to be a "test" environment.
+      @test_names = %w[test]
       
       # Manually set environment name.
       @current = nil
@@ -43,6 +46,13 @@ module NextStation
     # @return [Boolean]
     def development?
       development_names.include?(current)
+    end
+
+    # Checks if the current environment is a developer's: development or test.
+    # @return [Boolean]
+    def local?
+      name = current
+      development_names.include?(name) || test_names.include?(name)
     end
   end
 end
