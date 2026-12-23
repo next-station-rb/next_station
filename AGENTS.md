@@ -62,7 +62,8 @@ In such cases:
 ### NextStation cops
 
 The gem ships optional cops for the apps that use it (`NextStation/OperationLayout`,
-`NextStation/RedefinedOperationMacro` and `NextStation/PublishLog`). An app enables them in its `.rubocop.yml`:
+`NextStation/RedefinedOperationMacro`, `NextStation/PublishLog` and, for Hanami, `NextStation/DryOperationParent`).
+An app enables them in its `.rubocop.yml`:
 
 ```yaml
 plugins:
@@ -73,6 +74,7 @@ NextStation/OperationLayout:
   BaseClasses:
     - NextStation::Operation
     - ApplicationOperation
+    - NextStationOperation  # in any namespace, as Bookshelf::NextStationOperation
   ExpectedOrder:
     - plugins       # plugin
     - dependencies  # depends
@@ -87,16 +89,20 @@ NextStation/RedefinedOperationMacro:
   BaseClasses:
     - NextStation::Operation
     - ApplicationOperation
+    - NextStationOperation  # in any namespace, as Bookshelf::NextStationOperation
 
 NextStation/PublishLog:
   BaseClasses:
     - NextStation::Operation
     - ApplicationOperation
+    - NextStationOperation  # in any namespace, as Bookshelf::NextStationOperation
   Loggers:          # receivers whose level methods (debug, info, warn, error, fatal) are flagged
     - Rails.logger
     - logger
 ```
 
+- `OperationClass` decides which classes are operations: by the name of the parent, or by the steps they declare. The
+  names must include every base class the generators write.
 - The cops live in `lib/rubocop/` and their defaults in `config/rubocop.yml`. `require 'next_station'` must never
   load them, and RuboCop must not become a runtime dependency.
 - When you add or rename a class level macro of `NextStation::Operation`, add it to a group in
@@ -107,6 +113,11 @@ NextStation/PublishLog:
   (`lib/next_station/hanami_cli.rb`): `spec/rails_integration/generators_spec.rb` and
   `spec/hanami_integration/generators_spec.rb` run RuboCop with the NextStation cops on them. Both share the operation
   template and the argument checks in `lib/next_station/generators.rb`.
+- `hanami next_station install` writes a skill and a sub agent for coding agents, whose templates are in
+  `lib/next_station/hanami_cli/agent_files/`, and a note in `AGENTS.md` (`AgentNote`). When you change the public API, the generators, the matchers or the
+  layout of an app, update the skill too. Its examples follow the same rules as the README's. Apps get the new texts
+  when `NextStation::VERSION` grows (`AgentUpdate`), which must never touch files the app edited, nor run outside
+  development.
 - `lib/next_station/rspec.rb` is the only file that loads RSpec: the gem never requires it, and the testing helpers
   that do not need RSpec (`NextStation::Testing::FakeOperation`) stay usable without it. The generated specs use its
   matchers, and `spec/hanami_integration/generators_spec.rb` runs one in a Hanami app.

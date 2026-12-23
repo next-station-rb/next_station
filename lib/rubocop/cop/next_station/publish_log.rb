@@ -7,8 +7,8 @@ module RuboCop
       # `logger.warn` and the like. `publish_log` goes through the configured logger and monitor instead, tagged
       # with the operation, the step and the call id, and respects `logging_enabled` and `logging_level`.
       #
-      # Only instance methods of direct subclasses of `BaseClasses` are checked. The flagged calls are configured
-      # with `OutputMethods`, `OutputStreams` and `Loggers`.
+      # Only instance methods of operations are checked: subclasses of `BaseClasses`, and classes that declare steps.
+      # The flagged calls are configured with `OutputMethods`, `OutputStreams` and `Loggers`.
       #
       # The autocorrection (unsafe) rewrites a logger call with one message, in a method that receives the state
       # as its first argument. It is unsafe because that argument may not be the state (a helper method), and

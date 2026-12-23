@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.1.0
+
+- `hanami next_station install` writes a skill (`.agents/skills/next-station`) and a sub agent
+  (`.agents/agents/next-station.md`) for coding agents, plus the copies that OpenCode, Claude Code, Cursor, Gemini CLI
+  and Codex read when the app uses them or `--agents` names them. `--update-agents` overwrites them and `--skip-agents`
+  leaves them out.
+- Those files follow the gem: the first `hanami` command run in development after updating it writes their new version,
+  unless the app edited them. `"auto_update": false` in `.agents/next-station.json` turns it off.
+- The install command also adds a note to `AGENTS.md` (and to an existing `CLAUDE.md` or `GEMINI.md`) that tells
+  NextStation operations from dry-operation ones.
+- New cop `NextStation/DryOperationParent`, off by default and enabled by the Hanami install command: it flags operations
+  that inherit from dry-operation's base class.
+- The cops now check the operations of Hanami apps (subclasses of any `NextStationOperation`) and the subclasses of other
+  operations that declare steps. **They may report offenses in classes they skipped before.**
+- The `hanami next_station` commands work with Hanami 3.1: a skipped file no longer raises a `NameError`, and the
+  commands print no dry-cli deprecation warnings.
+
 ## 1.0.1
 
 ### Performance

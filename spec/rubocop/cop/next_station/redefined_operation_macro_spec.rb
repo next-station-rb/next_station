@@ -72,11 +72,11 @@ RSpec.describe RuboCop::Cop::NextStation::RedefinedOperationMacro, :config do
     RUBY
   end
 
-  it 'ignores classes that do not inherit from a base class' do
+  it 'ignores classes that neither inherit from a base class nor declare steps' do
     expect_no_offenses(<<~RUBY)
       class Pipeline < Base
-        process { step :a }
-        process { step :b }
+        process { run :a }
+        process { run :b }
       end
     RUBY
   end

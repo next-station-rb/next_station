@@ -10,10 +10,12 @@ NextStation/OperationLayout:
   Enabled: true
   VersionAdded: '1.0'
   SafeAutoCorrect: true
-  # Classes whose direct subclasses are checked. Add your own intermediate base classes here.
+  # Classes whose subclasses are checked. One without a namespace matches in any namespace. A subclass of another
+  # operation is checked when it declares steps; add its parent here to check it always.
   BaseClasses:
     - NextStation::Operation
     - ApplicationOperation
+    - NextStationOperation
   ExpectedOrder:
     - plugins
     - dependencies
@@ -55,6 +57,7 @@ NextStation/RedefinedOperationMacro:
   BaseClasses:
     - NextStation::Operation
     - ApplicationOperation
+    - NextStationOperation
   # Each later call replaces the value of the earlier one.
   Macros:
     - process
@@ -70,6 +73,7 @@ NextStation/PublishLog:
   BaseClasses:
     - NextStation::Operation
     - ApplicationOperation
+    - NextStationOperation
   # Kernel methods that write to standard output or error.
   OutputMethods:
     - puts
@@ -89,3 +93,12 @@ NextStation/PublishLog:
   Loggers:
     - Rails.logger
     - logger
+
+NextStation/DryOperationParent:
+  Description: 'Operations inherit from the NextStation base class, not from the dry-operation one Hanami generates.'
+  # Enabled by `hanami next_station install`: outside Hanami, an `Operation` class may be anything.
+  Enabled: false
+  VersionAdded: '1.1'
+  Include:
+    - '**/app/**/*.rb'
+    - '**/slices/**/*.rb'

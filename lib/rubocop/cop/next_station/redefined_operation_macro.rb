@@ -8,7 +8,8 @@ module RuboCop
       # class level next to a `process` block: a `process` declared after them raises `ArgumentError` when the
       # class loads, and steps declared after it are easy to miss outside the block.
       #
-      # The macros checked are configured with `Macros`. Only direct subclasses of `BaseClasses` are checked.
+      # The macros checked are configured with `Macros`. Subclasses of `BaseClasses`, and classes that declare steps,
+      # are checked.
       #
       # @example
       #   # bad

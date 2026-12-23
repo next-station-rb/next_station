@@ -4,6 +4,10 @@ module RuboCop
   module Cop
     module NextStation
       # Finds the operation classes a cop checks, and the DSL calls at the top of their body.
+      #
+      # RuboCop reads one file at a time, so it cannot follow a class to `NextStation::Operation`. A class is an
+      # operation when its parent is one of `BaseClasses`, or when it has a parent and declares steps itself, as a
+      # subclass of another operation does. A subclass that only overrides methods goes unnoticed.
       module OperationClass
         private
 
@@ -12,7 +16,36 @@ module RuboCop
           superclass = node.parent_class
           return false unless superclass&.const_type?
 
-          base_classes.include?(superclass.const_name.delete_prefix('::'))
+          base_class?(superclass.const_name.delete_prefix('::')) || declares_steps?(node)
+        end
+
+        # A base class without a namespace matches in any: `NextStationOperation` is also
+        # `Bookshelf::NextStationOperation` and `Admin::NextStationOperation`.
+        def base_class?(name)
+          base_classes.include?(name) || base_classes.include?(name.split('::').last)
+        end
+
+        def declares_steps?(class_node)
+          macro_calls(class_node).any? do |name, node|
+            name == :process ? process_block?(node) : class_level_step?(name, node, class_node)
+          end
+        end
+
+        def process_block?(node)
+          node.any_block_type? && node.each_descendant(:send).any? do |call|
+            step_call?(call.method_name, call) || (call.method_name == :parent_steps && call.receiver.nil?)
+          end
+        end
+
+        # Trailblazer declares its steps like this too, under a parent named Operation.
+        def class_level_step?(name, node, class_node)
+          return false if class_node.parent_class.short_name == :Operation
+
+          name == :branch ? process_block?(node) : step_call?(name, node)
+        end
+
+        def step_call?(name, node)
+          name == :step && node.send_type? && node.receiver.nil? && node.first_argument&.sym_type?
         end
 
         def base_classes

@@ -1,7 +1,9 @@
 # frozen_string_literal: true
 
 require 'spec_helper'
+require 'digest'
 require 'tmpdir'
+require 'yaml'
 require_relative '../support/subprocess'
 
 RSpec.describe 'NextStation Hanami generators', :slow do
@@ -68,6 +70,17 @@ RSpec.describe 'NextStation Hanami generators', :slow do
   # @return [Array(Array(String, Boolean))] Each command's output and whether it succeeded.
   def run(*commands)
     SpecSubprocess.batch(File.expand_path('run_generators.rb', __dir__), root, commands)
+                  .map { |output, success| [normalize(output), success] }
+  end
+
+  # Runs a command with these environment variables.
+  def run_in(env, command)
+    SpecSubprocess.ruby(File.expand_path('run_generators.rb', __dir__), root, *command, env: env)
+  end
+
+  # Hanami 3.1 reports a file as `  create  PATH`, and 3.0 as `Created PATH`.
+  def normalize(output)
+    output.gsub(/^ *create  /, 'Created ').gsub(/^ *update  /, 'Updated ')
   end
 
   # Runs commands, failing on any error, or on RuboCop output that is not offenses (a broken run).
@@ -111,9 +124,9 @@ RSpec.describe 'NextStation Hanami generators', :slow do
       first, second = hanami!(%w[next_station install], %w[next_station install])
       created = first.lines.grep(/^(Created|Updated)/).map { |line| line.split.last }
 
-      expect(created).to contain_exactly('config/app.rb', 'app/next_station_operation.rb', 'app/action.rb',
-                                         '.rubocop.yml')
-      expect(second.lines.grep(/^Skipped/).size).to eq(5)
+      expect(created.grep_v(/^(\.agents|AGENTS\.md)/))
+        .to contain_exactly('config/app.rb', 'app/next_station_operation.rb', 'app/action.rb', '.rubocop.yml')
+      expect(second.lines.grep(/^Skipped/).size).to eq(8)
       expect(second).not_to match(/^(Created|Updated)/)
     end
 
@@ -148,6 +161,102 @@ RSpec.describe 'NextStation Hanami generators', :slow do
 
     it 'skips the RSpec helpers without RSpec' do
       expect(hanami!(%w[next_station install]).first).to include('Skipped spec/spec_helper.rb: not found (no RSpec)')
+    end
+
+    it 'writes the skill and the sub agent in .agents, and nothing for tools the app does not use' do
+      output, = hanami!(%w[next_station install])
+
+      expect(output).to include('Created .agents/skills/next-station/SKILL.md',
+                                'Created .agents/skills/next-station/references/testing.md',
+                                'Created .agents/agents/next-station.md')
+      expect(%w[.opencode .claude .cursor .gemini .codex].select { |dir| exist?(dir) }).to be_empty
+    end
+
+    it 'adds the sub agent of the tools the app uses, or of those --agents names' do
+      write('opencode.json', '{}')
+      hanami!(%w[next_station install], %w[next_station install --agents=claude,codex])
+
+      expect(read('.opencode/agents/next-station.md')).to include("mode: subagent\n")
+      expect(read('.claude/skills/next-station/SKILL.md')).to eq(read('.agents/skills/next-station/SKILL.md'))
+      expect(exist?('.claude/agents/next-station.md')).to be(true)
+      expect(exist?('.codex/agents/next-station.toml')).to be(true)
+      expect(exist?('.cursor')).to be(false)
+    end
+
+    it 'keeps edited agent files unless --update-agents is given' do
+      write('.agents/skills/next-station/SKILL.md', 'edited')
+      write('.agents/agents/next-station.md', 'edited')
+
+      hanami!(%w[next_station install])
+      expect(read('.agents/skills/next-station/SKILL.md')).to eq('edited')
+      expect(read('.agents/agents/next-station.md')).to eq('edited')
+
+      hanami!(%w[next_station install --update-agents])
+      expect(read('.agents/skills/next-station/SKILL.md')).to include('name: next-station')
+      expect(read('.agents/agents/next-station.md')).to include('name: next-station')
+    end
+
+    it 'adds a note to AGENTS.md, and to the CLAUDE.md the app has, keeping what they say' do
+      write('AGENTS.md', "# Probe\n")
+      write('CLAUDE.md', 'Be brief.')
+      write('GEMINI.md', "@AGENTS.md\n")
+      hanami!(%w[next_station install], %w[next_station install --update-agents])
+
+      expect(read('AGENTS.md')).to start_with("# Probe\n\n<!-- next_station:start -->\n")
+        .and include('`Probe::NextStationOperation`', 'never with `hanami generate operation`')
+      expect(read('AGENTS.md').scan('next_station:start').size).to eq(1)
+      expect(read('CLAUDE.md')).to start_with("Be brief.\n\n<!-- next_station:start -->\n")
+      expect(read('GEMINI.md')).to eq("@AGENTS.md\n")
+    end
+
+    it 'enables the dry-operation cop, unless the app already configures it' do
+      hanami!(%w[next_station install])
+      expect(YAML.safe_load(read('.rubocop.yml')))
+        .to include('AllCops' => { 'NewCops' => 'enable' }, 'NextStation/DryOperationParent' => { 'Enabled' => true })
+
+      disabled = read('.rubocop.yml').sub('Enabled: true', 'Enabled: false')
+      write('.rubocop.yml', disabled)
+      hanami!(%w[next_station install])
+      expect(read('.rubocop.yml')).to eq(disabled)
+    end
+
+    it 'updates them by itself when a command runs after the gem changed, in development only' do
+      hanami!(%w[next_station install])
+      skill = '.agents/skills/next-station/SKILL.md'
+      installed = read(skill)
+      manifest = JSON.parse(read('.agents/next-station.json'))
+      manifest['groups'].each_value { |group| group['gem_version'] = '0.9.0' }
+      manifest['groups']['.agents/skills/next-station']['files'][skill] = Digest::SHA256.hexdigest('old')
+      write('.agents/next-station.json', JSON.generate(manifest))
+      write(skill, 'old')
+
+      run_in({ 'CI' => 'true' }, %w[version])
+      run_in({ 'CI' => nil, 'HANAMI_ENV' => 'production' }, %w[version])
+      expect(read(skill)).to eq('old')
+
+      run_in({ 'CI' => nil, 'HANAMI_ENV' => nil, 'RACK_ENV' => nil }, %w[version])
+      expect(read(skill)).to eq(installed)
+    end
+
+    it 'writes no agent files with --skip-agents, and refuses unknown agents before writing anything' do
+      (output, success), = run(%w[next_station install --agents=clippy])
+
+      expect(success).to be(false)
+      expect(output).to include('Unknown agents: clippy. Use: opencode, claude, cursor, gemini, codex')
+      expect(exist?('app/next_station_operation.rb')).to be(false)
+
+      hanami!(%w[next_station install --skip-agents])
+      expect(exist?('app/next_station_operation.rb')).to be(true)
+      expect(exist?('.agents')).to be(false)
+      expect(exist?('AGENTS.md')).to be(false)
+    end
+
+    it 'shows its examples in the help, without deprecation warnings' do
+      # The help exits, with a status that depends on the version of dry-cli.
+      (output,), = run(%w[next_station install --help])
+
+      expect(output).to include('--agents=opencode,claude', 'Also .opencode/agents')
+      expect(output).not_to include('deprecated')
     end
 
     it 'writes the base operation of a slice, under the app one' do

@@ -20,7 +20,7 @@ Gem::Specification.new do |spec|
 
   # Only what a user of the gem needs: the code, the RuboCop defaults and the docs.
   spec.files = Dir.chdir(__dir__) do
-    Dir['lib/**/*.rb', 'lib/**/*.yml', 'lib/next_station/**/*.erb', 'lib/generators/**/{*.tt,*.erb,USAGE}',
+    Dir['lib/**/*.rb', 'lib/**/*.yml', 'lib/next_station/**/*.{erb,md}', 'lib/generators/**/{*.tt,*.erb,USAGE}',
         'config/**/*.yml'] +
       %w[README.md CHANGELOG.md LICENSE.txt PLUGIN_SYSTEM_GUIDE.md]
   end

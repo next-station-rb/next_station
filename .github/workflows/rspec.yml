@@ -3,8 +3,17 @@ name: RSpec
 on:
   push:
     branches: [ "main" ]
+    # Docs and editor files do not change what the specs run. Not `**.md`: the Markdown under lib/ is part of the
+    # gem (the skill and the sub agent) and has specs.
+    paths-ignore: &docs
+      - "*.md"
+      - "*.txt"
+      - ".idea/**"
+      - ".aiignore"
+      - ".gitignore"
   pull_request:
     branches: [ "main" ]
+    paths-ignore: *docs
 
 jobs:
   test:
