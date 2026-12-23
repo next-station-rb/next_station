@@ -3,6 +3,8 @@
 require 'hanami/cli'
 require_relative 'generators'
 require_relative 'hanami_cli/agent_files'
+require_relative 'hanami_cli/agent_manifest'
+require_relative 'hanami_cli/agent_update'
 
 module NextStation
   # `hanami next_station install` and `hanami next_station operation`, loaded when the `hanami` CLI runs inside an
@@ -127,13 +129,18 @@ module NextStation
         AgentFiles::TOOLS.select { |_, tool| tool.markers.any? { |path| fs.exist?(path) } }.keys
       end
 
-      # The app may have edited them, so existing ones are kept unless asked.
+      # The app may have edited them, so existing ones are kept unless asked. The manifest lets {AgentUpdate} tell.
       def write_agent_files(names, overwrite:)
+        manifest = AgentManifest.new(fs.pwd)
         AgentFiles.groups(names).each do |path, files|
           next skipped(path, 'already exists (--update-agents overwrites it)') if fs.exist?(path) && !overwrite
 
           files.each { |file, content| fs.write(file, content) }
+          manifest.record(path, files)
         end
+        fs.write(AgentManifest::PATH, manifest.to_s) if manifest.changed? && manifest.any?
+      rescue JSON::ParserError
+        raise Error, "#{AgentManifest::PATH} is not valid JSON: fix it, or delete it and use --update-agents"
       end
 
       def require_in_app_config
@@ -301,6 +308,7 @@ module NextStation
     if ::Hanami::CLI.within_hanami_app?
       ::Hanami::CLI.register 'next_station install', Install
       ::Hanami::CLI.register 'next_station operation', Operation
+      AgentUpdate.new(Dir.pwd).call if AgentUpdate.run?
     end
   end
 end

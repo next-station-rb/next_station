@@ -34,8 +34,9 @@ grep -n '^##' "$(bundle show next_station)/README.md"             # the README's
 grep -n -A20 'rescue_from' "$(bundle show next_station)/README.md"  # search a topic
 ```
 
-`PLUGIN_SYSTEM_GUIDE.md` (writing plugins), `CHANGELOG.md` and the source in `lib/` are in the same directory. If
-`bundle show` gives another version, run `bundle exec hanami next_station install --update-agents` to refresh this skill.
+`PLUGIN_SYSTEM_GUIDE.md` (writing plugins), `CHANGELOG.md` and the source in `lib/` are in the same directory. After the
+gem is updated, the next `hanami` command refreshes this skill, unless the app edited it. Then only
+`bundle exec hanami next_station install --update-agents` does, and it discards the edits: ask first.
 
 ## Where each thing lives
 

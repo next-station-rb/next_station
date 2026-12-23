@@ -1180,8 +1180,14 @@ bundle exec hanami next_station install --agents=opencode,claude
 | `gemini` | `.gemini` or `GEMINI.md` | `.gemini/agents/next-station.md` |
 | `codex` | `.codex` | `.codex/agents/next-station.toml` |
 
-Commit them with the app. Files that exist are kept, so your edits are safe; after updating the gem,
-`--update-agents` overwrites them with the new ones. `--skip-agents` writes none.
+Commit them with the app. Running the command again keeps the files that exist; `--update-agents` overwrites them, and
+`--skip-agents` writes none.
+
+They follow the gem: after a `bundle update next_station`, the next `hanami` command you run writes the new version of
+the skill and the sub agents, and says so. It happens in development only, never in CI or with another `HANAMI_ENV`
+(or an `--env` option), and it leaves alone what you edited or deleted: for an edited skill or sub agent it prints a
+notice, once per version. The version and the checksums that tell the edits are in `.agents/next-station.json`; commit
+it too, and set its `auto_update` to `false` to turn this off.
 
 ### Actions
 

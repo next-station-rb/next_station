@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'spec_helper'
+require 'digest'
 require 'tmpdir'
 require_relative '../support/subprocess'
 
@@ -69,6 +70,11 @@ RSpec.describe 'NextStation Hanami generators', :slow do
   def run(*commands)
     SpecSubprocess.batch(File.expand_path('run_generators.rb', __dir__), root, commands)
                   .map { |output, success| [normalize(output), success] }
+  end
+
+  # Runs a command with these environment variables.
+  def run_in(env, command)
+    SpecSubprocess.ruby(File.expand_path('run_generators.rb', __dir__), root, *command, env: env)
   end
 
   # Hanami 3.1 reports a file as `  create  PATH`, and 3.0 as `Created PATH`.
@@ -187,6 +193,24 @@ RSpec.describe 'NextStation Hanami generators', :slow do
       hanami!(%w[next_station install --update-agents])
       expect(read('.agents/skills/next-station/SKILL.md')).to include('name: next-station')
       expect(read('.agents/agents/next-station.md')).to include('name: next-station')
+    end
+
+    it 'updates them by itself when a command runs after the gem changed, in development only' do
+      hanami!(%w[next_station install])
+      skill = '.agents/skills/next-station/SKILL.md'
+      installed = read(skill)
+      manifest = JSON.parse(read('.agents/next-station.json'))
+      manifest['groups'].each_value { |group| group['gem_version'] = '0.9.0' }
+      manifest['groups']['.agents/skills/next-station']['files'][skill] = Digest::SHA256.hexdigest('old')
+      write('.agents/next-station.json', JSON.generate(manifest))
+      write(skill, 'old')
+
+      run_in({ 'CI' => 'true' }, %w[version])
+      run_in({ 'CI' => nil, 'HANAMI_ENV' => 'production' }, %w[version])
+      expect(read(skill)).to eq('old')
+
+      run_in({ 'CI' => nil, 'HANAMI_ENV' => nil, 'RACK_ENV' => nil }, %w[version])
+      expect(read(skill)).to eq(installed)
     end
 
     it 'writes no agent files with --skip-agents, and refuses unknown agents before writing anything' do
