@@ -302,12 +302,13 @@ RSpec.describe 'NextStation Hanami generators', :slow do
       )
       expect(read('spec/operations/users/create_user_spec.rb')).to include(
         'RSpec.describe Probe::Operations::Users::CreateUser do', "let(:params) { { email: 'text', age: 1 } }",
-        'expect(result).to be_successful_operation', 'expect(result).to be_failed_operation(:validation)'
+        'expect(result).to be_successful_operation',
+        'expect(result).to be_failed_operation(:validation).with_details(include(:email))', 'params.delete(:age)'
       )
       expect(output).not_to include('Warning')
       spec_output, status = rspec('spec/operations/users/create_user_spec.rb')
       expect(status).to be_success, spec_output
-      expect(spec_output).to include('2 examples, 0 failures')
+      expect(spec_output).to include('3 examples, 0 failures')
 
       expect(offenses(rubocop)).to be_empty
       expect(JSON.parse(valid.lines.last)).to eq('success' => true, 'error_type' => nil)

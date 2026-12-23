@@ -996,6 +996,8 @@ end
 - `--transaction` puts the steps (not the validation) in a `transaction` block; `--parent` sets the parent class
   (default: `ApplicationOperation` when it exists); `--test-framework rspec|test_unit` and `--skip-test` choose the
   test file.
+- The test checks that each param is required. Add the rest of the contract yourself: predicates, optional params and
+  rules.
 
 ### Controllers
 

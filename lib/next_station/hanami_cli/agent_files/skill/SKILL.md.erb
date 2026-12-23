@@ -57,7 +57,7 @@ styles in one class.
 |---|---|
 | Install, generators, slices, actions, i18n, RuboCop | [references/hanami.md](references/hanami.md) |
 | Validation, errors, flow control, nesting, transactions, results, logging | [references/operations.md](references/operations.md) |
-| Specs for operations and actions | [references/testing.md](references/testing.md) |
+| Specs for operations, contracts and actions | [references/testing.md](references/testing.md) |
 | Relations, repos and repo specs | [references/database.md](references/database.md) |
 
 ## More help: the gem's README
@@ -92,7 +92,8 @@ slices/admin/
 config/i18n/es.yml                          optional translated error messages
 spec/
   support/next_station.rb                   requires next_station/rspec
-  operations/users/create_user_spec.rb      spec of the app's operation
+  operations/users/create_user_spec.rb      spec of the app's operation and its contract
+  contracts/users/address_contract_spec.rb  spec of a shared contract
   slices/admin/operations/bans/ban_user_spec.rb
 ```
 
@@ -112,7 +113,9 @@ when several operations share it. The same goes for errors: `errors do ... end` 
    ```
 
 4. Fill in the contract, the errors and the steps.
-5. Complete the spec: the success path, every declared error and invalid params.
+5. Complete the spec: the success path, every declared error, and the contract. The contract needs an example for each
+   required param, predicate, optional param and `rule`; the generated spec only covers the required ones. See
+   [Spec of the contract](references/testing.md#spec-of-the-contract).
 6. Run `bundle exec rspec <spec path>` and, if RuboCop is set up, `bundle exec rubocop <paths>`.
 
 ## Canonical operation
@@ -195,3 +198,5 @@ database too and declare its exception with `rescue_from` (see [references/opera
     `after_commit`, `result_at` / `result_schema`.
 12. Declare each dependency once: either `Deps` (container components) or `depends` (plain objects), never the same
     name in both.
+13. Changing a contract changes its spec: every required param, predicate, optional param and `rule` has an example that
+    checks its key in the `details`.

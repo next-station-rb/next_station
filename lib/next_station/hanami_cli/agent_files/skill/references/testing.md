@@ -6,14 +6,15 @@ dry-monads' `be_success` and `be_failure`: they do not match NextStation results
 ## Contents
 
 - [Spec of an operation](#spec-of-an-operation)
+- [Spec of the contract](#spec-of-the-contract)
 - [Matchers](#matchers)
 - [Fakes for nested operations](#fakes-for-nested-operations)
 - [Request spec](#request-spec)
 
 ## Spec of an operation
 
-The generator writes a spec that only succeeds and fails validation. Complete it with the value, every declared error
-and the effects:
+The generator writes a spec that only succeeds and rejects missing params. Complete it with the value, every declared
+error, the effects and [the rest of the contract](#spec-of-the-contract):
 
 ```ruby
 # spec/operations/users/create_user_spec.rb
@@ -43,10 +44,17 @@ RSpec.describe Bookshelf::Operations::Users::CreateUser do
     end
   end
 
-  context "without params" do
-    let(:params) { {} }
+  describe "contract" do
+    it "requires the email" do
+      params.delete(:email)
 
-    it "fails validation" do
+      expect(result).to be_failed_operation(:validation).with_details(email: ["is missing"])
+      expect(user_repo).not_to have_received(:create)
+    end
+
+    it "rejects a malformed email" do
+      params[:email] = "ana"
+
       expect(result).to be_failed_operation(:validation).with_details(include(:email))
     end
   end
@@ -62,6 +70,93 @@ bundle exec rspec spec/operations/users/create_user_spec.rb
 
 An operation with a `transaction` block opens a real one on the slice's database even with a fake repo, so the test
 database must exist: `HANAMI_ENV=test bundle exec hanami db prepare`.
+
+## Spec of the contract
+
+An operation with `validate_with` is not covered until its contract is. Go through the contract line by line, and write an
+example for each of these that it has:
+
+| In the contract | Example |
+|---|---|
+| `required(:email)` | without the key |
+| `filled` | with `""` or `nil` |
+| A type, `:integer` | with a value that cannot be coerced, `"abc"` |
+| A predicate, `gteq?: 18` | the last valid value (18) succeeds, the first invalid one (17) fails |
+| `optional(:nickname)` | succeeds without the key |
+| `maybe` | succeeds with `nil` |
+| `rule(:email)` | one that breaks it, with everything else valid |
+
+Change one param at a time from valid `params`, and check the key in `with_details`, not only the `:validation` type:
+otherwise the example also passes when another param fails.
+
+For this contract:
+
+```ruby
+validate_with do
+  params do
+    required(:email).filled(:string)
+    required(:age).filled(:integer, gteq?: 18)
+    optional(:nickname).maybe(:string)
+  end
+
+  rule(:email) do
+    key.failure("must be a company address") unless value.end_with?("@example.com")
+  end
+end
+```
+
+```ruby
+describe "contract" do
+  let(:params) { { email: "ana@example.com", age: 18 } }
+
+  it "accepts the minimum age, without a nickname" do
+    expect(result).to be_successful_operation
+  end
+
+  it "accepts an empty nickname" do
+    params[:nickname] = nil
+
+    expect(result).to be_successful_operation
+  end
+
+  {
+    "an empty email" => [:email, ""],
+    "an email of another company" => [:email, "ana@other.com"],
+    "an age that is not a number" => [:age, "abc"],
+    "an age under 18" => [:age, 17]
+  }.each do |description, (param, value)|
+    it "rejects #{description}" do
+      params[param] = value
+
+      expect(result).to be_failed_operation(:validation).with_details(include(param))
+    end
+  end
+end
+```
+
+A **shared contract** (a class in `app/contracts/`) has its own spec, with no operation. Each operation that uses it then
+needs one example only, to prove it is connected:
+
+```ruby
+# spec/contracts/users/address_contract_spec.rb
+# frozen_string_literal: true
+
+RSpec.describe Bookshelf::Contracts::Users::AddressContract do
+  subject(:errors) { described_class.new.call(params).errors.to_h }
+
+  let(:params) { { city: "Puebla" } }
+
+  it "accepts valid params" do
+    expect(errors).to be_empty
+  end
+
+  it "requires the city" do
+    params.delete(:city)
+
+    expect(errors).to eq(city: ["is missing"])
+  end
+end
+```
 
 ## Matchers
 

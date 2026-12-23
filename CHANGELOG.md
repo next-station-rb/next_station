@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The generated specs and tests check the contract: one example for each param, which must appear in the `details`,
+  instead of a single one without params.
+- The skill and the sub agent for coding agents tell how to test a contract, and ask for it before finishing.
 - The RuboCop plugin lets the messages of `errors` use `%{key}`: `Style/FormatStringToken` no longer flags it inside
   `message`.
 

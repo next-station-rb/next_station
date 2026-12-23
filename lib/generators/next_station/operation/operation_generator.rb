@@ -83,8 +83,8 @@ module NextStation
         File.directory?(File.join(destination_root, 'spec')) ? 'rspec' : 'test_unit'
       end
 
-      def sample_params
-        NextStation::Generators.sample_params(params)
+      def sample_params(given = params)
+        NextStation::Generators.sample_params(given)
       end
 
       # A class definition from a template, nested in a module per namespace (`Users::CreateUser` in
