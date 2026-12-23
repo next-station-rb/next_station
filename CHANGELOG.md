@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.0
 
 - `hanami next_station install` writes a skill (`.agents/skills/next-station`) and a sub agent
   (`.agents/agents/next-station.md`) for coding agents, plus the copies that OpenCode, Claude Code, Cursor, Gemini CLI
