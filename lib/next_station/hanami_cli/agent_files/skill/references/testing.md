@@ -73,6 +73,14 @@ bundle exec rspec spec/operations/users/create_user_spec.rb
 An operation with a `transaction` block opens a real one on the slice's database even with a fake repo, so the test
 database must exist: `HANAMI_ENV=test bundle exec hanami db prepare`.
 
+Hanami's `spec/support/db/cleaning.rb` empties every table when the suite starts. The development data is safe because in the
+test env Hanami changes the name in `DATABASE_URL` to end in `_test`, so a `.env.test` is not needed. Two things break that:
+
+- `HANAMI_ENV=development` in the shell or in Docker Compose: `spec_helper.rb` keeps it, and the suite **deletes the
+  development data**. If the variable is set, run
+  `HANAMI_ENV=test bundle exec rspec`.
+- A `gw.database_url = "..."` written in `config/providers/db.rb`: Hanami 3.0 uses it as is, without `_test`.
+
 ## Spec of the contract
 
 An operation with `validate_with` is not covered until its contract is. Go through the contract line by line, and write an
