@@ -94,6 +94,8 @@ spec/
   support/next_station.rb                   requires next_station/rspec
   operations/users/create_user_spec.rb      spec of the app's operation and its contract
   contracts/users/address_contract_spec.rb  spec of a shared contract
+  actions/users/create_spec.rb              optional, the action with a fake operation
+  requests/users/create_spec.rb             the route, the JSON body and the status
   slices/admin/operations/bans/ban_user_spec.rb
 ```
 
@@ -221,3 +223,6 @@ database too and declare its exception with `rescue_from` (see [references/opera
 13. Changing a contract changes its spec: every required param, predicate, optional param and `rule` has an example that
     checks its key in the `details`.
 14. Do not create or edit migrations unless you were asked to change the schema. Report the columns that are missing.
+15. An action that receives JSON needs `config.formats.accept :json`, its own or inherited. Without it the params arrive
+    empty and the contract says `is missing`.
+16. Take the components of a slice from the slice, `Admin::Slice["repos.ban_repo"]`, not from `Hanami.app`.

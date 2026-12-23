@@ -94,6 +94,9 @@ RSpec.describe Bookshelf::Repos::UserRepo, :db do
 end
 ```
 
+The components of a slice are not in the app's container: `Hanami.app["repos.ban_repo"]` raises
+`key not found: "repos.ban_repo"`. Ask the slice, `Admin::Slice["repos.ban_repo"]`.
+
 ## Spec of a new column
 
 ROM drops the attributes that have no column, without an error. When the column exists, save a value and read it back from

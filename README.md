@@ -1265,6 +1265,8 @@ module Bookshelf
 end
 ```
 
+Without `config.formats.accept :json`, Hanami ignores a JSON body in silence and the contract fails with `is missing`.
+
 Hanami builds each action once and shares it between requests, so the helpers keep nothing in the action: they take
 the `response` of `#handle` as their first argument. Otherwise they work as in Rails:
 

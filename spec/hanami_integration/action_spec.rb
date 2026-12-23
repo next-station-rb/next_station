@@ -207,4 +207,28 @@ RSpec.describe 'NextStation::Action', if: HANAMI_ACTION_AVAILABLE do
     expect(action).to be_frozen
     expect(action.public_methods).not_to include(:render_result, :render_success, :render_failure, :error_body)
   end
+
+  # The skill for coding agents relies on both.
+  describe 'the params Hanami gives to the action' do
+    it 'takes a hash without Rack keys as the params' do
+      response = base_action.new.call(user: valid_user)
+
+      expect(response.status).to eq(201)
+      expect(JSON.parse(response.body.first)).to eq('id' => 1, 'email' => 'new@x.io')
+    end
+
+    it 'ignores a JSON body when the action does not accept JSON' do
+      operation = create_user
+      action = Class.new(Hanami::Action) do
+        include NextStation::Action
+
+        define_method(:handle) { |request, response| render_result(response, operation.call(request.params[:user])) }
+      end
+
+      status, _headers, body = post(action, valid_user)
+
+      expect(status).to eq(422)
+      expect(body.dig('error', 'details')).to include('email' => ['is missing'])
+    end
+  end
 end

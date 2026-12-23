@@ -10,6 +10,7 @@ dry-monads' `be_success` and `be_failure`: they do not match NextStation results
 - [Spec of a new field](#spec-of-a-new-field)
 - [Matchers](#matchers)
 - [Fakes for nested operations](#fakes-for-nested-operations)
+- [Action spec](#action-spec)
 - [Request spec](#request-spec)
 
 ## Spec of an operation
@@ -209,9 +210,48 @@ end
 Use `create_user.succeeding(id: 1)` for the success path. When the code names the class instead of injecting it,
 `stub_operation(SomeOperation)` fakes its `.new` during the example.
 
+## Action spec
+
+To test an action without the router or the database, build it with a fake operation and call it with a plain hash. Hanami
+takes a hash with no Rack keys as the params, those of the path (`/users/:id`) included:
+
+```ruby
+# spec/actions/users/update_spec.rb
+# frozen_string_literal: true
+
+RSpec.describe Bookshelf::Actions::Users::Update do
+  subject(:action) { described_class.new(update_user: update_user) }
+
+  let(:update_user) { fake_operation(Bookshelf::Operations::Users::UpdateUser) }
+
+  it "renders the updated user" do
+    update_user.succeeding(id: 1, name: "Ana")
+
+    response = action.call(id: "1", user: { name: "Ana" })
+
+    expect(response.status).to eq(200)
+    expect(JSON.parse(response.body.first)).to eq("id" => 1, "name" => "Ana")
+    expect(update_user).to have_been_called_with(id: "1", name: "Ana")
+  end
+
+  it "answers 404 when the user does not exist" do
+    update_user.failing(:not_found)
+
+    expect(action.call(id: "9", user: { name: "Ana" }).status).to eq(404)
+  end
+end
+```
+
+- The keyword of `new` is the last part of the key in `Deps["operations.users.update_user"]`.
+- Write the ids as strings, as they come from a URL.
+- When the action reads headers or the session, pass a Rack env. The params of the path then go in `"router.params"`:
+  `action.call(Rack::MockRequest.env_for("/users/1", "HTTP_X_TOKEN" => "abc", "router.params" => { id: "1" }))`.
+- It proves neither the route nor that the JSON body is parsed: a request spec does.
+
 ## Request spec
 
-One per action is enough to check the status and the body; the rules belong to the operation's spec.
+One per action is enough to check the route, the status and the body; the rules belong to the operation's spec. Send the
+body as the clients do: this is the spec that catches an action without `config.formats.accept :json`.
 
 ```ruby
 # spec/requests/users/create_spec.rb

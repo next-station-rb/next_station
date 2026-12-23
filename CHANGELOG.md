@@ -12,6 +12,8 @@
   migrations unless asked. The note in `AGENTS.md` reminds of it when a column is added; run
   `hanami next_station install --update-agents` to get the new note, which also overwrites edited agent files.
 - The skill and the sub agent for coding agents tell how to test a contract, and ask for it before finishing.
+- The skill covers three things that made agents lose time in Hanami apps: the components of a slice come from the slice and
+  not from `Hanami.app`, a JSON body needs `config.formats.accept :json`, and how to test an action without a request.
 - The RuboCop plugin lets the messages of `errors` use `%{key}`: `Style/FormatStringToken` no longer flags it inside
   `message`.
 
