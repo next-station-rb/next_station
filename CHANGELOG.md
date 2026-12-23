@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.2.0
 
 - In development and test, an operation logs a warning with the names of the params its contract dropped, since a field
   someone forgot to declare was lost in silence. `config.warn_dropped_params` controls it, and
