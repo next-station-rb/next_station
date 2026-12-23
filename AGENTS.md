@@ -107,6 +107,9 @@ NextStation/PublishLog:
   (`lib/next_station/hanami_cli.rb`): `spec/rails_integration/generators_spec.rb` and
   `spec/hanami_integration/generators_spec.rb` run RuboCop with the NextStation cops on them. Both share the operation
   template and the argument checks in `lib/next_station/generators.rb`.
+- `hanami next_station install` writes a skill and a sub agent for coding agents, whose templates are in
+  `lib/next_station/hanami_cli/agent_files/`. When you change the public API, the generators, the matchers or the
+  layout of an app, update the skill too. Its examples follow the same rules as the README's.
 - `lib/next_station/rspec.rb` is the only file that loads RSpec: the gem never requires it, and the testing helpers
   that do not need RSpec (`NextStation::Testing::FakeOperation`) stay usable without it. The generated specs use its
   matchers, and `spec/hanami_integration/generators_spec.rb` runs one in a Hanami app.

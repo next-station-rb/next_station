@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- `hanami next_station install` writes a skill (`.agents/skills/next-station`) and a sub agent
+  (`.agents/agents/next-station.md`) for coding agents, plus the copies that OpenCode, Claude Code, Cursor, Gemini CLI
+  and Codex read when the app uses them or `--agents` names them. `--update-agents` refreshes them and `--skip-agents`
+  leaves them out.
+- The `hanami next_station` commands work with Hanami 3.1: a skipped file no longer raises a `NameError`, and the
+  commands print no dry-cli deprecation warnings.
+
 ## 1.0.1
 
 ### Performance

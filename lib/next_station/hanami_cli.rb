@@ -2,6 +2,7 @@
 
 require 'hanami/cli'
 require_relative 'generators'
+require_relative 'hanami_cli/agent_files'
 
 module NextStation
   # `hanami next_station install` and `hanami next_station operation`, loaded when the `hanami` CLI runs inside an
@@ -20,6 +21,20 @@ module NextStation
 
     # Where `hanami next_station install` requires the RSpec helpers: hanami-rspec's spec_helper loads spec/support.
     RSPEC_SUPPORT_FILE = 'spec/support/next_station.rb'
+
+    # Declares the examples of a command's help: dry-cli 2 (Hanami 3.1) takes them one by one with a description,
+    # and warns about the Array that dry-cli 1 (Hanami 3.0) takes.
+    module Examples
+      private
+
+      # @param descriptions [Hash{String => String}] What follows the command's name, and what it does.
+      def describe_examples(descriptions)
+        return descriptions.each { |arguments, text| example(arguments, text) } if Dry::CLI::VERSION.to_i >= 2
+
+        width = descriptions.keys.map(&:size).max
+        example(descriptions.map { |arguments, text| "#{arguments.ljust(width)}   (#{text})" })
+      end
+    end
 
     # What both commands need: the app's or the slice's root and namespace.
     module Paths
@@ -46,12 +61,18 @@ module NextStation
           fs.exist?(path) && Generators.rspec_helpers_required?(fs.read(path))
         end
       end
+
+      # The CLI names its output stream `stdout` since Hanami 3.1, and `out` in 3.0.
+      def say(message)
+        (respond_to?(:stdout, true) ? stdout : out).puts(message)
+      end
     end
 
     # `hanami next_station install`: requires NextStation in config/app.rb, writes the base operation, includes
-    # NextStation::Action in the base action, enables the cops in .rubocop.yml, and requires NextStation's RSpec
-    # helpers when the app uses RSpec.
+    # NextStation::Action in the base action, enables the cops in .rubocop.yml, requires NextStation's RSpec helpers
+    # when the app uses RSpec, and writes a skill and a sub agent for coding agents (see {AgentFiles}).
     class Install < ::Hanami::CLI::Commands::App::Command
+      extend Examples
       include Paths
 
       desc 'Set up NextStation in the app, or the base operation of a slice'
@@ -60,13 +81,24 @@ module NextStation
       option :skip_action, type: :flag, default: false, desc: 'Leave app/action.rb as it is'
       option :skip_rubocop, type: :flag, default: false, desc: 'Leave .rubocop.yml as it is'
       option :skip_rspec, type: :flag, default: false, desc: 'Leave spec/ as it is'
+      option :skip_agents, type: :flag, default: false, desc: 'Do not write the skill and the sub agent'
+      option :agents, type: :array, required: false,
+                      desc: 'Coding agents that get the sub agent in their own directory: ' \
+                            "#{AgentFiles::TOOLS.keys.join(', ')} (default: those the app already uses)"
+      option :update_agents, type: :flag, default: false,
+                             desc: 'Overwrite the skill and the sub agent, after updating the gem for instance'
 
-      example [
-        '                (app/next_station_operation.rb, config/app.rb, app/action.rb, .rubocop.yml, spec/support)',
-        '--slice=admin   (slices/admin/next_station_operation.rb)'
-      ]
+      describe_examples(
+        '' => 'app/next_station_operation.rb, config/app.rb, app/action.rb, .rubocop.yml, spec/support, .agents',
+        '--agents=opencode,claude' => 'Also .opencode/agents, .claude/agents and .claude/skills',
+        '--slice=admin' => 'slices/admin/next_station_operation.rb'
+      )
 
-      def call(slice: nil, skip_action: false, skip_rubocop: false, skip_rspec: false, **)
+      # rubocop:disable Metrics/ParameterLists -- the command's options
+      def call(slice: nil, skip_action: false, skip_rubocop: false, skip_rspec: false, skip_agents: false,
+               agents: nil, update_agents: false, **)
+        # rubocop:enable Metrics/ParameterLists
+        check_agents!(agents)
         root, namespace = target(slice)
         if slice
           create_base(root, namespace, app_base_class || 'NextStation::Operation')
@@ -78,9 +110,31 @@ module NextStation
         include_action unless skip_action
         enable_cops unless skip_rubocop
         require_rspec_helpers unless skip_rspec
+        write_agent_files(agents || used_agents, overwrite: update_agents) unless skip_agents
       end
 
       private
+
+      def check_agents!(names)
+        unknown = Array(names) - AgentFiles::TOOLS.keys
+        return if unknown.empty?
+
+        raise Error, "Unknown agents: #{unknown.join(', ')}. Use: #{AgentFiles::TOOLS.keys.join(', ')}"
+      end
+
+      # @return [Array<String>] The coding agents whose files are already in the app.
+      def used_agents
+        AgentFiles::TOOLS.select { |_, tool| tool.markers.any? { |path| fs.exist?(path) } }.keys
+      end
+
+      # The app may have edited them, so existing ones are kept unless asked.
+      def write_agent_files(names, overwrite:)
+        AgentFiles.groups(names).each do |path, files|
+          next skipped(path, 'already exists (--update-agents overwrites it)') if fs.exist?(path) && !overwrite
+
+          files.each { |file, content| fs.write(file, content) }
+        end
+      end
 
       def require_in_app_config
         path = fs.join('config', 'app.rb')
@@ -152,13 +206,14 @@ module NextStation
       end
 
       def skipped(path, reason)
-        out.puts "Skipped #{path}: #{reason}"
+        say "Skipped #{path}: #{reason}"
       end
     end
 
     # `hanami next_station operation`: an operation in the order the NextStation/OperationLayout cop expects, and
     # its spec under spec/ (spec/slices/NAME/ for a slice), as hanami-rspec lays them out.
     class Operation < ::Hanami::CLI::Commands::App::Command
+      extend Examples
       include Paths
 
       SPEC_TEMPLATE = File.expand_path('hanami_cli/operation_spec.rb.erb', __dir__)
@@ -175,10 +230,12 @@ module NextStation
       option :skip_tests, type: :flag, default: false, desc: 'Do not create a spec'
       option :force, type: :flag, default: false, desc: 'Overwrite existing files'
 
-      example [
-        'operations.users.create_user email:string age:integer --steps=find_account,create_user',
-        'operations.bans.ban_user user_id:integer --slice=admin --transaction'
-      ]
+      describe_examples(
+        'operations.users.create_user email:string age:integer --steps=find_account,create_user' =>
+          'app/operations/users/create_user.rb',
+        'operations.bans.ban_user user_id:integer --slice=admin --transaction' =>
+          'slices/admin/operations/bans/ban_user.rb'
+      )
 
       # rubocop:disable Metrics/ParameterLists -- the command's options
       def call(name:, params: [], slice: nil, steps: nil, transaction: false, parent: nil, skip_tests: false,
@@ -217,8 +274,8 @@ module NextStation
       def warn_without_rspec_helpers
         return if rspec_helpers_required?
 
-        out.puts 'Warning: spec/ does not require next_station/rspec, whose matchers the spec uses: ' \
-                 'run hanami next_station install'
+        say 'Warning: spec/ does not require next_station/rspec, whose matchers the spec uses: ' \
+            'run hanami next_station install'
       end
 
       def slice_base_class(slice, namespace)

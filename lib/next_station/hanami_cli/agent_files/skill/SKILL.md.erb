@@ -1,0 +1,159 @@
+---
+name: next-station
+description: Build, change, test and review business operations with the next_station gem in Hanami 3 apps. Use when writing or editing a NextStation::Operation, a service object or use case in app/operations or slices/*/operations, its contract, errors or specs, a Hanami action that calls one (render_result, error_status), or when installing or configuring next_station.
+compatibility: Hanami 3 apps on Ruby 4.0 or newer (CRuby or JRuby 10.1)
+metadata:
+  gem: next_station
+  gem_version: "<%= NextStation::VERSION %>"
+---
+
+# NextStation in Hanami
+
+NextStation builds operations in the Railway style: a list of steps that ends in a `Success` or a `Failure`, with
+declared and localized errors.
+
+`Bookshelf` stands for the app's namespace in every example.
+
+## Load only what you need
+
+| Task | Read |
+|---|---|
+| Install, generators, slices, actions, i18n, RuboCop | [references/hanami.md](references/hanami.md) |
+| Validation, errors, flow control, nesting, transactions, results, logging | [references/operations.md](references/operations.md) |
+| Specs for operations and actions | [references/testing.md](references/testing.md) |
+| Relations, repos and repo specs | [references/database.md](references/database.md) |
+
+## More help: the gem's README
+
+This skill was written for next_station <%= NextStation::VERSION %>. The installed gem carries its full documentation,
+which wins over this skill when they differ:
+
+```bash
+bundle show next_station                                          # the gem's directory
+grep -n '^##' "$(bundle show next_station)/README.md"             # the README's sections
+grep -n -A20 'rescue_from' "$(bundle show next_station)/README.md"  # search a topic
+```
+
+`PLUGIN_SYSTEM_GUIDE.md` (writing plugins), `CHANGELOG.md` and the source in `lib/` are in the same directory. If
+`bundle show` gives another version, run `bundle exec hanami next_station install --update-agents` to refresh this skill.
+
+## Where each thing lives
+
+```text
+app/
+  next_station_operation.rb                 Bookshelf::NextStationOperation, the parent of the operations
+  action.rb                                 includes NextStation::Action; error_status shared by the actions
+  operations/users/create_user.rb           Bookshelf::Operations::Users::CreateUser
+  contracts/users/address_contract.rb       only contracts used by several operations
+  errors/common_errors.rb                   only errors used by several operations
+  actions/users/create.rb                   calls the operation, renders its result
+  relations/users.rb, repos/user_repo.rb    queries
+slices/admin/
+  next_station_operation.rb                 Admin::NextStationOperation, the parent in the slice
+  operations/bans/ban_user.rb               Admin::Operations::Bans::BanUser
+config/i18n/es.yml                          optional translated error messages
+spec/
+  support/next_station.rb                   requires next_station/rspec
+  operations/users/create_user_spec.rb      spec of the app's operation
+  slices/admin/operations/bans/ban_user_spec.rb
+```
+
+The **contract** lives inside its operation, in `validate_with do ... end`. Move it to a class in `app/contracts/` only
+when several operations share it. The same goes for errors: `errors do ... end` first, a shared class when repeated.
+
+## Workflow for a new operation
+
+1. Check the setup: `gem "next_station", group: [:default, :cli]` in the Gemfile and `app/next_station_operation.rb`
+   present. If the file is missing, run `bundle exec hanami next_station install`.
+2. Read one or two existing operations and follow their naming, namespace and slice.
+3. Generate it instead of writing the files by hand:
+
+   ```bash
+   bundle exec hanami next_station operation operations.users.create_user email:string \
+     --steps=persist --transaction
+   ```
+
+4. Fill in the contract, the errors and the steps.
+5. Complete the spec: the success path, every declared error and invalid params.
+6. Run `bundle exec rspec <spec path>` and, if RuboCop is set up, `bundle exec rubocop <paths>`.
+
+## Canonical operation
+
+```ruby
+# frozen_string_literal: true
+
+module Bookshelf
+  module Operations
+    module Users
+      # Registers a user with a unique email.
+      class CreateUser < Bookshelf::NextStationOperation
+        include Deps["repos.user_repo"]
+
+        validate_with do
+          params do
+            required(:email).filled(:string, format?: /@/)
+          end
+        end
+
+        errors do
+          error_type :email_taken do
+            message en: "Email %{email} is taken", es: "El correo %{email} ya existe"
+          end
+        end
+
+        process do
+          step :validation
+          transaction do
+            step :persist
+          end
+        end
+
+        result_at :user
+
+        def persist(state)
+          email = state.params[:email]
+          error!(type: :email_taken, msg_keys: { email: email }) if user_repo.by_email(email)
+
+          state[:user] = user_repo.create(email: email).to_h
+          publish_log(state, :info, "User created", user_id: state[:user][:id])
+          state
+        end
+      end
+    end
+  end
+end
+```
+
+```ruby
+result = Bookshelf::Operations::Users::CreateUser.call({ email: "ana@example.com" })
+result.success? # => true
+result.value    # => { id: 1, email: "ana@example.com" }
+
+result = Bookshelf::Operations::Users::CreateUser.call({ email: "ana@example.com" }, { locale: :es })
+result.error.type    # => :email_taken
+result.error.message # => "El correo ana@example.com ya existe"
+```
+
+`by_email` and `create` are methods of the app's repo: check that they exist or add them (see
+[references/database.md](references/database.md)). A lookup before an insert can race, so keep a unique index in the
+database too and declare its exception with `rescue_from` (see [references/operations.md](references/operations.md)).
+
+## Rules that prevent the usual mistakes
+
+1. Inherit from `NextStationOperation` (the app's or the slice's). Never from `app/operation.rb`, which belongs to
+   dry-operation, and do not use `hanami generate operation` for NextStation.
+2. Every step takes `state` and **returns `state`**. Anything else raises `NextStation::StepReturnValueError`.
+3. Do not override `call`. Put the logic in steps listed in `process`.
+4. Operations are frozen: no instance variables or `||=` memoization. Per call data goes in `state[:key]`.
+5. With `validate_with`, `process` must include `step :validation`. Read `state.params` only after it.
+6. Set `state[:result]` in a step, or name another key with `result_at`.
+7. Stop with `error!(type: ...)`, using a declared type. Give every `%{key}` of the message in `msg_keys`.
+8. Unexpected exceptions propagate. Do not rescue them to build a failure; declare the expected ones with
+   `rescue_from`.
+9. Return NextStation results, not `Dry::Monads`. Their messages are already localized, so the action does not
+   translate them.
+10. Log with `publish_log`, never `puts` or a logger. Do not put secrets or params in the payload.
+11. Keep this class order: `plugin`, `depends` (and `Deps`), `validate_with`, `errors`, `rescue_from`, `process`,
+    `after_commit`, `result_at` / `result_schema`.
+12. Declare each dependency once: either `Deps` (container components) or `depends` (plain objects), never the same
+    name in both.

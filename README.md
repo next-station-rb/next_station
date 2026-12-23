@@ -1139,8 +1139,9 @@ It requires NextStation in `config/app.rb`, writes `app/next_station_operation.r
 the parent of the app's operations; Hanami's `app/operation.rb` is left to dry-operation), includes
 `NextStation::Action` in `app/action.rb` below `Dry::Monads[:result]`, and enables the [RuboCop](#rubocop) cops in
 `.rubocop.yml`. With RSpec (a `spec/spec_helper.rb`), it writes `spec/support/next_station.rb`, which requires the
-[RSpec helpers](#testing-with-rspec) and which hanami-rspec's helper loads. Running it again changes nothing;
-`--skip-action`, `--skip-rubocop` and `--skip-rspec` leave those files alone, and
+[RSpec helpers](#testing-with-rspec) and which hanami-rspec's helper loads. It also writes a skill and a sub agent for
+[coding agents](#coding-agents). Running it again changes nothing;
+`--skip-action`, `--skip-rubocop`, `--skip-rspec` and `--skip-agents` leave those files alone, and
 `--slice=admin` writes only `slices/admin/next_station_operation.rb` (`Admin::NextStationOperation`, under the app's).
 
 ```bash
@@ -1154,6 +1155,33 @@ the slice's or the app's `NextStationOperation`) and its spec, `spec/operations/
 (`spec/slices/admin/...` for a slice), as hanami-rspec lays them out, with the [matchers](#matchers). Params, `--steps` and `--transaction` work as in
 the [Rails generator](#generators); `--parent` picks another parent class, `--skip-tests` skips the spec and
 `--force` overwrites existing files.
+
+### Coding agents
+
+`hanami next_station install` teaches NextStation to the coding agents that work in the app:
+
+- a **skill**, `.agents/skills/next-station/`, with the file structure, the generators, the rules of an operation and
+  examples of contracts, errors, actions, repos and specs. OpenCode, Codex, Cursor, Gemini CLI and GitHub Copilot read
+  that directory;
+- a **sub agent**, `.agents/agents/next-station.md`, that builds, tests and reviews operations with the skill.
+
+Sub agents have no shared directory that every tool reads yet, and Claude Code reads neither, so the command also writes
+them for the tools the app already uses, or for the ones you name:
+
+```bash
+bundle exec hanami next_station install --agents=opencode,claude
+```
+
+| `--agents` | Used when the app has | Also writes |
+|---|---|---|
+| `opencode` | `.opencode`, `opencode.json` or `opencode.jsonc` | `.opencode/agents/next-station.md` |
+| `claude` | `.claude` or `CLAUDE.md` | `.claude/agents/next-station.md`, `.claude/skills/next-station/` |
+| `cursor` | `.cursor` | `.cursor/agents/next-station.md` |
+| `gemini` | `.gemini` or `GEMINI.md` | `.gemini/agents/next-station.md` |
+| `codex` | `.codex` | `.codex/agents/next-station.toml` |
+
+Commit them with the app. Files that exist are kept, so your edits are safe; after updating the gem,
+`--update-agents` overwrites them with the new ones. `--skip-agents` writes none.
 
 ### Actions
 
