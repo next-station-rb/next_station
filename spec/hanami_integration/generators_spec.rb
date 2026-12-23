@@ -203,7 +203,8 @@ RSpec.describe 'NextStation Hanami generators', :slow do
       hanami!(%w[next_station install], %w[next_station install --update-agents])
 
       expect(read('AGENTS.md')).to start_with("# Probe\n\n<!-- next_station:start -->\n")
-        .and include('`Probe::NextStationOperation`', 'never with `hanami generate operation`')
+        .and include('`Probe::NextStationOperation`', 'never with `hanami generate operation`',
+                     'If you add a column')
       expect(read('AGENTS.md').scan('next_station:start').size).to eq(1)
       expect(read('CLAUDE.md')).to start_with("Be brief.\n\n<!-- next_station:start -->\n")
       expect(read('GEMINI.md')).to eq("@AGENTS.md\n")

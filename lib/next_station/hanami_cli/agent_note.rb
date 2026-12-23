@@ -28,6 +28,8 @@ module NextStation
             `Dry::Operation`.
           - Generate them with `bundle exec hanami next_station operation`, never with `hanami generate operation`.
           - List the steps in `process do ... end` as `step :name`. Do not write a `call` method.
+          - If you add a column that users can fill in, also add it to the contract and to the saving step of the operations
+            that write that table. A field missing there is lost without an error.
           - Read `.agents/skills/next-station/SKILL.md` before writing or changing one.
           <!-- next_station:end -->
         MARKDOWN

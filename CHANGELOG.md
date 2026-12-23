@@ -4,6 +4,9 @@
 
 - The generated specs and tests check the contract: one example for each param, which must appear in the `details`,
   instead of a single one without params.
+- The skill tells how to add a field to an operation without losing it on the way to the database, and no longer touches
+  migrations unless asked. The note in `AGENTS.md` reminds of it when a column is added; run
+  `hanami next_station install --update-agents` to get the new note, which also overwrites edited agent files.
 - The skill and the sub agent for coding agents tell how to test a contract, and ask for it before finishing.
 - The RuboCop plugin lets the messages of `errors` use `%{key}`: `Style/FormatStringToken` no longer flags it inside
   `message`.

@@ -7,6 +7,7 @@ dry-monads' `be_success` and `be_failure`: they do not match NextStation results
 
 - [Spec of an operation](#spec-of-an-operation)
 - [Spec of the contract](#spec-of-the-contract)
+- [Spec of a new field](#spec-of-a-new-field)
 - [Matchers](#matchers)
 - [Fakes for nested operations](#fakes-for-nested-operations)
 - [Request spec](#request-spec)
@@ -157,6 +158,23 @@ RSpec.describe Bookshelf::Contracts::Users::AddressContract do
   end
 end
 ```
+
+## Spec of a new field
+
+Send the field and check that the repo receives it, in the spec of each operation that takes it. It fails when the
+contract or the step leaves the field out:
+
+```ruby
+it "passes the phone to the repo" do
+  params[:phone] = "5512345678"
+  result
+
+  expect(user_repo).to have_received(:create).with(include(phone: "5512345678"))
+end
+```
+
+The repo is fake, so this passes even if the column does not exist. The [repo spec](database.md#spec-of-a-new-column)
+covers that.
 
 ## Matchers
 

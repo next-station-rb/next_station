@@ -118,6 +118,23 @@ when several operations share it. The same goes for errors: `errors do ... end` 
    [Spec of the contract](references/testing.md#spec-of-the-contract).
 6. Run `bundle exec rspec <spec path>` and, if RuboCop is set up, `bundle exec rubocop <paths>`.
 
+## Adding a field to an existing operation
+
+A field can be lost without any error: the contract drops the params it does not declare, a step may pass on a fixed list
+of fields, and ROM drops the attributes that have no column. The operation answers for the field until it reaches the
+repo; the column belongs to whoever owns the database schema.
+
+1. Declare it in the contract of **every** operation that takes it, usually the one that creates and the one that updates.
+2. Pass it on in the step that saves: `create(email: email)` loses the phone even if the contract has it.
+3. Add it to the `result_schema` and to the action's response, when they list their fields.
+4. Write the spec that proves it reaches the repo, with a fake one, so it needs no column yet. See
+   [Spec of a new field](references/testing.md#spec-of-a-new-field).
+5. Check that the column exists, only reading: `config/db/structure.sql`, the migrations or the relation's schema. If it is
+   missing, do not add it unless you were asked to change the schema: finish the steps above and report the missing
+   column (`users.phone`) as pending. Without it the value is not saved.
+
+If the column was added first, do the same from step 1.
+
 ## Canonical operation
 
 ```ruby
@@ -200,3 +217,4 @@ database too and declare its exception with `rescue_from` (see [references/opera
     name in both.
 13. Changing a contract changes its spec: every required param, predicate, optional param and `rule` has an example that
     checks its key in the `details`.
+14. Do not create or edit migrations unless you were asked to change the schema. Report the columns that are missing.

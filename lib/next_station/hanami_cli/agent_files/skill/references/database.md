@@ -3,13 +3,19 @@
 Operations never build queries: they call a repo, injected with `Deps`. Relations hold the queries, repos are their
 public face, and the transaction belongs to the operation.
 
+The schema may have another owner: a person, another skill or another app. Create or change migrations, relations and
+repos only when the task asks for it. Otherwise read them, and report what is missing.
+
 ## Contents
 
 - [Generate](#generate)
 - [Repo](#repo)
 - [Repo spec](#repo-spec)
+- [Spec of a new column](#spec-of-a-new-column)
 
 ## Generate
+
+When the schema is part of the task:
 
 ```bash
 bundle exec hanami generate migration create_users
@@ -85,5 +91,18 @@ RSpec.describe Bookshelf::Repos::UserRepo, :db do
     expect(repo.by_email("ana@example.com").email).to eq("ana@example.com")
     expect(repo.by_email("other@example.com")).to be_nil
   end
+end
+```
+
+## Spec of a new column
+
+ROM drops the attributes that have no column, without an error. When the column exists, save a value and read it back from
+the real database. The spec fails if the column is missing or has another name:
+
+```ruby
+it "stores the phone" do
+  repo.create(email: "ana@example.com", phone: "5512345678")
+
+  expect(repo.by_email("ana@example.com").phone).to eq("5512345678")
 end
 ```

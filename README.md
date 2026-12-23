@@ -1167,8 +1167,9 @@ the [Rails generator](#generators); `--parent` picks another parent class, `--sk
   that directory;
 - a **sub agent**, `.agents/agents/next-station.md`, that builds, tests and reviews operations with the skill;
 - a **note** in `AGENTS.md`, which agents always read, that tells the operations of NextStation from the ones of
-  dry-operation. `CLAUDE.md` and `GEMINI.md` get it too when the app has them, unless they import `@AGENTS.md`. It goes
-  between `next_station` comments, and the rest of the file is left as it is.
+  dry-operation, and reminds to update them when a column is added. `CLAUDE.md` and `GEMINI.md` get it too when the app
+  has them, unless they import `@AGENTS.md`. It goes between `next_station` comments, and the rest of the file is left
+  as it is.
 
 Sub agents have no shared directory that every tool reads yet, and Claude Code reads neither, so the command also writes
 them for the tools the app already uses, or for the ones you name:

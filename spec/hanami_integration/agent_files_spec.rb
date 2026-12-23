@@ -42,6 +42,21 @@ RSpec.describe NextStation::HanamiCLI::AgentFiles do
     expect(links).to match_array(references)
   end
 
+  it 'links only to sections that exist' do
+    files = described_class.groups([]).values.reduce(:merge)
+    headings = files.transform_values do |text|
+      text.scan(/^#+ (.+)$/).flatten.map { |title| title.downcase.gsub(/[^a-z0-9_ -]/, '').tr(' ', '-') }
+    end
+    broken = files.flat_map do |path, text|
+      text.scan(/\]\(([^)#\s:]*)#([^)]+)\)/).filter_map do |file, anchor|
+        target = file.empty? ? path : File.expand_path(file, "/#{File.dirname(path)}").delete_prefix('/')
+        "#{path}: #{file}##{anchor}" unless headings.fetch(target, []).include?(anchor)
+      end
+    end
+
+    expect(broken).to be_empty
+  end
+
   it 'has Ruby examples that parse' do
     examples = skill.flat_map do |path, content|
       content.scan(/^```ruby\n(.*?)^```/m).flatten.map { |code| [path, code] }
