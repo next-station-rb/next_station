@@ -260,4 +260,23 @@ RSpec.describe 'next_station/rspec' do
         .to raise_error(ArgumentError, /checks a fake operation/)
     end
   end
+
+  describe 'be_successful_operation, with a result_schema the value does not match' do
+    subject(:result) { operation.call }
+
+    let(:operation) do
+      Class.new(Users::CreateUser) do
+        result_schema { attribute :id, NextStation::Types::String }
+      end
+    end
+
+    it 'does not read the value on its own' do
+      expect(result).to be_successful_operation
+    end
+
+    it 'raises when it reads the value' do
+      expect { expect(result).to be_successful_operation.with(include(id: 1)) }
+        .to raise_error(NextStation::ResultShapeError, /invalid type for :id/)
+    end
+  end
 end

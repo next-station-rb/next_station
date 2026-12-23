@@ -7,17 +7,22 @@ RSpec.describe <%= class_name %> do
 
   let(:params) { <%= sample_params %> }
 
+  # Check the fields and types of the value with `be_successful_operation.with(...)`.
   it 'succeeds' do
     expect(result).to be_successful_operation
   end
 <% unless params.empty? -%>
 
-  context 'without params' do
-    let(:params) { {} }
+  # Add an example for each predicate, optional param and rule of the contract.
+  describe 'contract' do
+<% params.each_with_index do |param, index| -%>
+<%= "\n" unless index.zero? -%>
+    it 'requires <%= param.name %>' do
+      params.delete(:<%= param.name %>)
 
-    it 'fails validation' do
-      expect(result).to be_failed_operation(:validation)
+      expect(result).to be_failed_operation(:validation).with_details(include(:<%= param.name %>))
     end
+<% end -%>
   end
 <% end -%>
 end

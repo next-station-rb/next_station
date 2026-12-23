@@ -203,7 +203,8 @@ RSpec.describe 'NextStation Hanami generators', :slow do
       hanami!(%w[next_station install], %w[next_station install --update-agents])
 
       expect(read('AGENTS.md')).to start_with("# Probe\n\n<!-- next_station:start -->\n")
-        .and include('`Probe::NextStationOperation`', 'never with `hanami generate operation`')
+        .and include('`Probe::NextStationOperation`', 'never with `hanami generate operation`',
+                     'If you add a column')
       expect(read('AGENTS.md').scan('next_station:start').size).to eq(1)
       expect(read('CLAUDE.md')).to start_with("Be brief.\n\n<!-- next_station:start -->\n")
       expect(read('GEMINI.md')).to eq("@AGENTS.md\n")
@@ -302,12 +303,13 @@ RSpec.describe 'NextStation Hanami generators', :slow do
       )
       expect(read('spec/operations/users/create_user_spec.rb')).to include(
         'RSpec.describe Probe::Operations::Users::CreateUser do', "let(:params) { { email: 'text', age: 1 } }",
-        'expect(result).to be_successful_operation', 'expect(result).to be_failed_operation(:validation)'
+        'expect(result).to be_successful_operation',
+        'expect(result).to be_failed_operation(:validation).with_details(include(:email))', 'params.delete(:age)'
       )
       expect(output).not_to include('Warning')
       spec_output, status = rspec('spec/operations/users/create_user_spec.rb')
       expect(status).to be_success, spec_output
-      expect(spec_output).to include('2 examples, 0 failures')
+      expect(spec_output).to include('3 examples, 0 failures')
 
       expect(offenses(rubocop)).to be_empty
       expect(JSON.parse(valid.lines.last)).to eq('success' => true, 'error_type' => nil)

@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.2.0
+
+- In development and test, an operation logs a warning with the names of the params its contract dropped, since a field
+  someone forgot to declare was lost in silence. `config.warn_dropped_params` controls it, and
+  `config.ignored_dropped_params` lists the ones to leave out, with the usual ones (form tokens, `controller`,
+  `created_at`...) by default.
+- The generated specs and tests check the contract: one example for each param, which must appear in the `details`,
+  instead of a single one without params.
+- The skill tells how to add a field to an operation without losing it on the way to the database, and no longer touches
+  migrations unless asked. The note in `AGENTS.md` reminds of it when a column is added; run
+  `hanami next_station install --update-agents` to get the new note, which also overwrites edited agent files.
+- The skill and the sub agent for coding agents tell how to test a contract, and ask for it before finishing.
+- The skill covers three things that made agents lose time in Hanami apps: the components of a slice come from the slice and
+  not from `Hanami.app`, a JSON body needs `config.formats.accept :json`, and how to test an action without a request.
+- The skill, the sub agent and a comment in the generated specs ask to check the fields and types of the value of a success:
+  `be_successful_operation` alone passes even if the value does not match the `result_schema`.
+- The README and the skill explain that `base.failure` in a `rule` leaves its message under the key `nil` of `details`, `""`
+  in JSON.
+- The skill warns that specs run with `HANAMI_ENV=development` empty the development database.
+- The RuboCop plugin lets the messages of `errors` use `%{key}`: `Style/FormatStringToken` no longer flags it inside
+  `message`.
+
 ## 1.1.0
 
 - `hanami next_station install` writes a skill (`.agents/skills/next-station`) and a sub agent

@@ -102,3 +102,9 @@ NextStation/DryOperationParent:
   Include:
     - '**/app/**/*.rb'
     - '**/slices/**/*.rb'
+
+# Not a NextStation cop: the messages of `errors` take `%{key}`, which this one flags by default. The rest of the app
+# keeps the rule.
+Style/FormatStringToken:
+  AllowedMethods:
+    - message

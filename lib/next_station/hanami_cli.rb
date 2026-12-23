@@ -285,7 +285,7 @@ module NextStation
         write(fs.join(@root, *@key[0...-1], "#{@key.last}.rb"), operation_source, force)
         return if skip_tests
 
-        write(spec_path(slice), Generators.render(SPEC_TEMPLATE, binding), force)
+        write(spec_path(slice), spec_source, force)
         warn_without_rspec_helpers
       rescue Generators::Error => e
         raise Error, e.message
@@ -317,6 +317,8 @@ module NextStation
       def operation_source
         "# frozen_string_literal: true\n\n#{Generators.nest(Generators.operation_class(binding), @modules)}"
       end
+
+      def spec_source = Generators.render(SPEC_TEMPLATE, binding)
 
       def spec_path(slice)
         base = slice ? fs.join('spec', 'slices', inflector.underscore(slice)) : 'spec'

@@ -335,10 +335,41 @@ end
 
 - When the params are invalid, the operation stops with a `Failure` of type `:validation`, whose `details` hold
   dry-validation's errors, in the locale of the call (`{ email: ["must be filled"] }`).
+- The errors a `rule` adds with `base.failure` belong to no param, so their key is `nil`, `""` in JSON. Use `key.failure`, or
+  `key(:to).failure` in a rule of several params, to point to one.
 - When they are valid, `state.params` is replaced by the coerced and filtered values.
 - With `validate_with`, calling an operation whose `process` lacks `step :validation` raises
   `NextStation::ValidationError`. `skip_validation!` turns validation off (the step does nothing), and
   `force_validation!` turns it back on, for instance in a subclass.
+
+### Params the contract drops
+
+A contract drops the params it does not declare, so clients cannot choose what gets saved. A field you forgot to add is
+dropped too, so in development and test NextStation logs a warning with its name, never its value:
+
+```text
+CreateUser dropped params not in its contract: phone, address.zip
+```
+
+The result does not change. `config.warn_dropped_params` turns it off (`false`) or on in every environment (`true`).
+Some params are left out of the warning, because contracts skip them on purpose:
+
+- form fields: `_csrf_token`, `authenticity_token`, `_method`, `utf8`, `commit`, `button`;
+- what Rails adds: `controller`, `action`, `format`;
+- columns the database fills in: `created_at`, `updated_at`.
+
+Add yours, written as the warning prints them. A name without a dot is a top level param only:
+
+```ruby
+NextStation.configure do |config|
+  config.ignored_dropped_params += [:tracking_id, "address.zip"]
+end
+```
+
+If your app has a real field with one of those names, assign the whole list instead, without it. The warning is a
+`publish_log`, so a spec can check it: `expect { result }.not_to publish_log(:warn, /dropped params/)`.
+
+To reject those params instead, with a `:validation` failure, set `config.validate_keys = true` inside `validate_with`.
 
 ### The validation message
 
@@ -816,6 +847,8 @@ NextStation.configure do |config|
   config.i18n = false                      # turned on by the Railtie
   config.tracing = false                   # true: OpenTelemetry spans for operations and steps
   config.structured_logging = false        # true: message plus keywords for the logger; turned on with Hanami
+  config.warn_dropped_params = nil         # nil: in development and test; true or false: in every environment
+  config.ignored_dropped_params += [:ref]  # params that warning leaves out, on top of the usual ones
 end
 ```
 
@@ -859,6 +892,8 @@ expect { result }.to publish_log(:info, /created/).with_payload(include(user_id:
 `with`, `with_message`, `with_details` and `with_payload` take a value, a Regexp or any matcher. When one fails, it
 says what the result was: the error type, message and details of a failure, or the value of a success. The names
 carry `operation` so they never clash with dry-monads' `be_success` and `be_failure`, which Hanami apps load too.
+Without `with`, `be_successful_operation` does not read the value, so it passes even if the value does not match the
+`result_schema`.
 `publish_log` collects the logs of its block in the current thread, without touching the logger.
 
 ### Fake operations
@@ -996,6 +1031,8 @@ end
 - `--transaction` puts the steps (not the validation) in a `transaction` block; `--parent` sets the parent class
   (default: `ApplicationOperation` when it exists); `--test-framework rspec|test_unit` and `--skip-test` choose the
   test file.
+- The test checks that each param is required. Add the rest of the contract yourself: predicates, optional params and
+  rules.
 
 ### Controllers
 
@@ -1165,8 +1202,9 @@ the [Rails generator](#generators); `--parent` picks another parent class, `--sk
   that directory;
 - a **sub agent**, `.agents/agents/next-station.md`, that builds, tests and reviews operations with the skill;
 - a **note** in `AGENTS.md`, which agents always read, that tells the operations of NextStation from the ones of
-  dry-operation. `CLAUDE.md` and `GEMINI.md` get it too when the app has them, unless they import `@AGENTS.md`. It goes
-  between `next_station` comments, and the rest of the file is left as it is.
+  dry-operation, and reminds to update them when a column is added. `CLAUDE.md` and `GEMINI.md` get it too when the app
+  has them, unless they import `@AGENTS.md`. It goes between `next_station` comments, and the rest of the file is left
+  as it is.
 
 Sub agents have no shared directory that every tool reads yet, and Claude Code reads neither, so the command also writes
 them for the tools the app already uses, or for the ones you name:
@@ -1230,6 +1268,8 @@ module Bookshelf
   end
 end
 ```
+
+Without `config.formats.accept :json`, Hanami ignores a JSON body in silence and the contract fails with `is missing`.
 
 Hanami builds each action once and shares it between requests, so the helpers keep nothing in the action: they take
 the `response` of `#handle` as their first argument. Otherwise they work as in Rails:
@@ -1302,6 +1342,9 @@ Rails.logger.info("User #{state[:user].id} persisted")
 # becomes
 publish_log(state, :info, "User #{state[:user].id} persisted")
 ```
+
+The plugin also sets `AllowedMethods: [message]` for `Style/FormatStringToken`, which would flag the `%{key}` of the
+messages in `errors`. If your app sets `AllowedMethods` for that cop, include `message` in your list.
 
 `NextStation/DryOperationParent` is for Hanami apps, where dry-operation has a similar name: it flags operations in
 `app/` and `slices/` that inherit from `Dry::Operation` or from the app's own `Operation` (`Bookshelf::Operation`). It is

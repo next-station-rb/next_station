@@ -207,4 +207,67 @@ RSpec.describe 'NextStation::Action', if: HANAMI_ACTION_AVAILABLE do
     expect(action).to be_frozen
     expect(action.public_methods).not_to include(:render_result, :render_success, :render_failure, :error_body)
   end
+
+  # The skill for coding agents gives these keys, and this override.
+  describe 'the errors of a rule that belong to no param' do
+    let(:range) do
+      Class.new(NextStation::Operation) do
+        validate_with do
+          params { required(:from).filled(:integer) }
+          rule(:from) { base.failure('is inverted') }
+        end
+        process { step :validation }
+      end
+    end
+
+    let(:action) do
+      operation = range
+      Class.new(Hanami::Action) do
+        include NextStation::Action
+
+        define_method(:handle) { |request, response| render_result(response, operation.call(request.params.to_h)) }
+      end
+    end
+
+    def details(action) = JSON.parse(action.new.call(from: 1).body.first).dig('error', 'details')
+
+    it 'have the key nil, an empty string in JSON' do
+      expect(range.call({ from: 1 }).error.details).to eq(nil => ['is inverted'])
+      expect(details(action)).to eq('' => ['is inverted'])
+    end
+
+    it 'can be renamed in error_body' do
+      renamed = Class.new(action) do
+        private
+
+        def error_body(error) = { **super, details: error.details.transform_keys { |key| key || :base } }
+      end
+
+      expect(details(renamed)).to eq('base' => ['is inverted'])
+    end
+  end
+
+  # The skill for coding agents relies on both.
+  describe 'the params Hanami gives to the action' do
+    it 'takes a hash without Rack keys as the params' do
+      response = base_action.new.call(user: valid_user)
+
+      expect(response.status).to eq(201)
+      expect(JSON.parse(response.body.first)).to eq('id' => 1, 'email' => 'new@x.io')
+    end
+
+    it 'ignores a JSON body when the action does not accept JSON' do
+      operation = create_user
+      action = Class.new(Hanami::Action) do
+        include NextStation::Action
+
+        define_method(:handle) { |request, response| render_result(response, operation.call(request.params[:user])) }
+      end
+
+      status, _headers, body = post(action, valid_user)
+
+      expect(status).to eq(422)
+      expect(body.dig('error', 'details')).to include('email' => ['is missing'])
+    end
+  end
 end

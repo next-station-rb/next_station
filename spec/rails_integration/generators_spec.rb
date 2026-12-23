@@ -166,7 +166,8 @@ RSpec.describe 'NextStation generators', :slow do
       spec = read('spec/operations/users/create_user_spec.rb')
       expect(spec).to include('RSpec.describe Users::CreateUser do', "let(:params) { { email: 'text', age: 1 } }",
                               'expect(result).to be_successful_operation',
-                              'expect(result).to be_failed_operation(:validation)')
+                              'expect(result).to be_failed_operation(:validation).with_details(include(:email))',
+                              'params.delete(:age)')
       # No rails_helper.rb requires the matchers the spec uses.
       expect(output).to include('spec/rails_helper.rb does not require next_station/rspec')
       expect(exist?('test/operations/users/create_user_test.rb')).to be(false)
@@ -187,7 +188,9 @@ RSpec.describe 'NextStation generators', :slow do
                                    "step :validation\n        step :issue\n")
       test = read('test/operations/billing/invoices/issue_test.rb')
       expect(test).to include('class IssueTest < ActiveSupport::TestCase',
-                              "Billing::Invoices::Issue.call({ invoice_id: 1, notify: true, due_on: '2026-01-01' })")
+                              "Billing::Invoices::Issue.call({ invoice_id: 1, notify: true, due_on: '2026-01-01' })",
+                              "error = Billing::Invoices::Issue.call({ invoice_id: 1, notify: true }).error\n",
+                              'assert_includes error.details, :due_on')
       expect(offenses(rubocop)).to be_empty
       expect(outcome(valid)).to eq(success: true, error_type: nil)
       expect(outcome(invalid)).to eq(success: false, error_type: 'validation')

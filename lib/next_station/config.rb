@@ -4,6 +4,7 @@ require 'dry-configurable'
 require 'dry-monitor'
 require 'logger'
 require_relative 'environment'
+require_relative 'dropped_params'
 require_relative 'localization'
 require_relative 'tracing'
 require_relative 'logging/formatters/json'
@@ -88,6 +89,14 @@ module NextStation
 
   # Default logging level (:info, :debug)
   setting :logging_level, default: :info
+
+  # Logs a warning with the names of the params a contract dropped because it does not declare them, which may be a
+  # field someone forgot to add. Nil does it in development and test only; true and false, in every environment.
+  setting :warn_dropped_params, default: nil
+
+  # Names that warning leaves out, as it prints them (`:commit`, `'address.zip'`). Add yours to the default ones with
+  # `config.ignored_dropped_params += [:tracking_id]`.
+  setting :ignored_dropped_params, default: DroppedParams::COMMON, constructor: ->(names) { Array(names).freeze }
 
   # Opens an OpenTelemetry span for every operation and every step (see NextStation::Tracing). It does nothing
   # while the `opentelemetry-api` gem is not loaded; NextStation never depends on it.

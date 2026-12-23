@@ -1,11 +1,19 @@
 class <%= class_name.demodulize %>Test < ActiveSupport::TestCase
+  # Check the fields and types of the result's `value` too.
   test 'succeeds' do
     assert_predicate <%= class_name %>.call(<%= sample_params %>), :success?
   end
 <% unless params.empty? -%>
 
-  test 'fails validation without params' do
-    assert_equal :validation, <%= class_name %>.call({}).error.type
+  # Add a test for each predicate, optional param and rule of the contract.
+<% params.each_with_index do |param, index| -%>
+<%= "\n" unless index.zero? -%>
+  test 'requires <%= param.name %>' do
+    error = <%= class_name %>.call(<%= sample_params(params - [param]) %>).error
+
+    assert_equal :validation, error.type
+    assert_includes error.details, :<%= param.name %>
   end
+<% end -%>
 <% end -%>
 end

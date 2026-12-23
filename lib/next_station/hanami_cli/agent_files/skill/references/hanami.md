@@ -75,6 +75,9 @@ It writes `slices/admin/next_station_operation.rb` (`Admin::NextStationOperation
 operation uses the i18n, the database and the container of the slice it lives in, with nothing to configure. In a slice
 without a database, `transaction` raises `NextStation::TransactionError`.
 
+Each slice has its own container. In the specs and the console, its components come from `Admin::Slice`, with keys relative
+to the slice: `Admin::Slice["repos.ban_repo"]`. `Hanami.app["repos.ban_repo"]` raises `key not found`.
+
 ## Actions
 
 Operations under `app/operations` are components, so an action injects them with `Deps`. The operation's contract
@@ -102,11 +105,15 @@ module Bookshelf
 end
 ```
 
+- Hanami parses a JSON body only when the action accepts that format. Without `config.formats.accept :json` the body is
+  ignored in silence, and the contract answers `is missing` for params the client did send. Actions inherit it, so an app
+  or a slice that only speaks JSON can set it once in its `action.rb`; requests for other formats then get a 406.
 - A `Success` renders its value as JSON. A block serializes it first:
   `render_result(response, result) { |user| { id: user[:id] } }`.
 - A `Failure` renders `{ "error": { "type", "message", "details" } }` with the status that `error_status` maps to its
   type, or 422. Statuses shared by several actions go in `app/action.rb`.
 - When the client leaves the `user` key out, the operation gets nil and fails its validation, as with no params.
+- Test it with an [action spec](testing.md#action-spec) or a [request spec](testing.md#request-spec).
 - Pass who is calling in the context, not in the params:
   `create_user.call(params, { current_user: user })`, read as `state.context[:current_user]`.
 
