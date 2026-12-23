@@ -22,7 +22,8 @@ bundle exec hanami next_station install
 ```
 
 It requires the gem in `config/app.rb`, writes `app/next_station_operation.rb`, includes `NextStation::Action` in
-`app/action.rb`, enables the cops in `.rubocop.yml`, requires the RSpec helpers and writes this skill. Running it again
+`app/action.rb`, enables the cops in `.rubocop.yml`, requires the RSpec helpers, and writes this skill
+and a note in `AGENTS.md`. Running it again
 changes nothing. Options: `--skip-action`, `--skip-rubocop`, `--skip-rspec`, `--skip-agents`, `--agents`,
 `--update-agents` and `--slice`.
 
@@ -143,24 +144,25 @@ es:
 
 ## RuboCop
 
-The cops check direct subclasses of `NextStation::Operation` and `ApplicationOperation` only. Add the app's own base
-classes so they check its operations:
+The install command enables four cops: the order of the macros, macros declared twice, `puts` or a logger instead of
+`publish_log`, and operations that inherit from dry-operation by mistake.
+
+They check the subclasses of `NextStationOperation` in any namespace, and those of other operations when they declare
+steps. A subclass that only overrides methods is not checked: add its parent, together with the defaults, since the list
+replaces them:
 
 ```yaml
 # .rubocop.yml
-plugins:
-  - next_station:
-      require_path: rubocop/next_station
-
-NextStation/OperationLayout:
-  BaseClasses: &operations
-    - NextStation::Operation
-    - Bookshelf::NextStationOperation
-    - Admin::NextStationOperation
-
-NextStation/RedefinedOperationMacro:
-  BaseClasses: *operations
-
 NextStation/PublishLog:
-  BaseClasses: *operations
+  BaseClasses:
+    - NextStation::Operation
+    - NextStationOperation
+    - Bookshelf::Operations::Users::CreateUser
+```
+
+In an app that uses dry-operation on purpose, turn its cop off:
+
+```yaml
+NextStation/DryOperationParent:
+  Enabled: false
 ```

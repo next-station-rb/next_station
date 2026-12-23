@@ -1139,8 +1139,8 @@ It requires NextStation in `config/app.rb`, writes `app/next_station_operation.r
 the parent of the app's operations; Hanami's `app/operation.rb` is left to dry-operation), includes
 `NextStation::Action` in `app/action.rb` below `Dry::Monads[:result]`, and enables the [RuboCop](#rubocop) cops in
 `.rubocop.yml`. With RSpec (a `spec/spec_helper.rb`), it writes `spec/support/next_station.rb`, which requires the
-[RSpec helpers](#testing-with-rspec) and which hanami-rspec's helper loads. It also writes a skill and a sub agent for
-[coding agents](#coding-agents). Running it again changes nothing;
+[RSpec helpers](#testing-with-rspec) and which hanami-rspec's helper loads. It also writes a skill, a sub agent and a
+note in `AGENTS.md` for [coding agents](#coding-agents). Running it again changes nothing;
 `--skip-action`, `--skip-rubocop`, `--skip-rspec` and `--skip-agents` leave those files alone, and
 `--slice=admin` writes only `slices/admin/next_station_operation.rb` (`Admin::NextStationOperation`, under the app's).
 
@@ -1163,7 +1163,10 @@ the [Rails generator](#generators); `--parent` picks another parent class, `--sk
 - a **skill**, `.agents/skills/next-station/`, with the file structure, the generators, the rules of an operation and
   examples of contracts, errors, actions, repos and specs. OpenCode, Codex, Cursor, Gemini CLI and GitHub Copilot read
   that directory;
-- a **sub agent**, `.agents/agents/next-station.md`, that builds, tests and reviews operations with the skill.
+- a **sub agent**, `.agents/agents/next-station.md`, that builds, tests and reviews operations with the skill;
+- a **note** in `AGENTS.md`, which agents always read, that tells the operations of NextStation from the ones of
+  dry-operation. `CLAUDE.md` and `GEMINI.md` get it too when the app has them, unless they import `@AGENTS.md`. It goes
+  between `next_station` comments, and the rest of the file is left as it is.
 
 Sub agents have no shared directory that every tool reads yet, and Claude Code reads neither, so the command also writes
 them for the tools the app already uses, or for the ones you name:
@@ -1263,7 +1266,7 @@ Let the operation's contract validate the params: it drops every key it does not
 
 ## RuboCop
 
-The gem ships three optional cops for operations. RuboCop is not a dependency of the gem, and
+The gem ships four optional cops for operations. RuboCop is not a dependency of the gem, and
 `require 'next_station'` never loads them. Enable them in `.rubocop.yml` (RuboCop 1.72 or newer):
 
 ```yaml
@@ -1300,14 +1303,30 @@ Rails.logger.info("User #{state[:user].id} persisted")
 publish_log(state, :info, "User #{state[:user].id} persisted")
 ```
 
-The cops check direct subclasses of `NextStation::Operation` and `ApplicationOperation`. Add your own base
-classes, or change the order:
+`NextStation/DryOperationParent` is for Hanami apps, where dry-operation has a similar name: it flags operations in
+`app/` and `slices/` that inherit from `Dry::Operation` or from the app's own `Operation` (`Bookshelf::Operation`). It is
+off by default; `hanami next_station install` enables it. Turn it off in an app that uses both gems:
+
+```yaml
+NextStation/DryOperationParent:
+  Enabled: false
+```
+
+The other cops check:
+
+- the subclasses of `NextStation::Operation`, `ApplicationOperation` and `NextStationOperation`. A base class listed
+  without a namespace matches in any, so `Bookshelf::NextStationOperation` and `Admin::NextStationOperation` count;
+- a subclass of any other class that declares steps itself (`process`, `step`, `branch`), such as `CreateAdmin < CreateUser`.
+
+RuboCop reads one file at a time, so a subclass of another operation that only overrides methods is not checked. Add its
+parent to check it, add your own base classes, or change the order. Your list replaces the default one:
 
 ```yaml
 NextStation/OperationLayout:
   BaseClasses:
     - NextStation::Operation
     - ApplicationOperation
+    - NextStationOperation
     - Billing::BaseOperation
   ExpectedOrder:
     - plugins
@@ -1323,12 +1342,14 @@ NextStation/RedefinedOperationMacro:
   BaseClasses:
     - NextStation::Operation
     - ApplicationOperation
+    - NextStationOperation
     - Billing::BaseOperation
 
 NextStation/PublishLog:
   BaseClasses:
     - NextStation::Operation
     - ApplicationOperation
+    - NextStationOperation
     - Billing::BaseOperation
   Loggers:          # receivers whose level methods are flagged
     - Rails.logger

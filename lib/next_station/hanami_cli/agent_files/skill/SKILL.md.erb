@@ -14,6 +14,43 @@ declared and localized errors.
 
 `Bookshelf` stands for the app's namespace in every example.
 
+## Not to be confused with Hanami's own operations
+
+A Hanami app also comes with dry-operation, whose names are almost the same. This skill is about the left column:
+
+| | NextStation | dry-operation |
+|---|---|---|
+| Parent | `Bookshelf::NextStationOperation` | `Bookshelf::Operation`, `Dry::Operation` |
+| Base file | `app/next_station_operation.rb` | `app/operation.rb` |
+| Generator | `hanami next_station operation` | `hanami generate operation` |
+| Steps | `step :persist`, in `process do ... end` | `step persist(attributes)`, in `def call` |
+| Step result | returns `state`, stops with `error!` | returns `Success(...)` or `Failure(...)` |
+| Matchers | `be_successful_operation`, `be_failed_operation` | `be_success`, `be_failure` |
+
+```ruby
+# Wrong: dry-operation
+class CreateUser < Bookshelf::Operation
+  def call(attributes)
+    step persist(attributes)
+  end
+end
+
+# Right: NextStation
+class CreateUser < Bookshelf::NextStationOperation
+  process do
+    step :persist
+  end
+
+  def persist(state)
+    state[:result] = user_repo.create(state.params).to_h
+    state
+  end
+end
+```
+
+If the app already has dry-operation classes, leave them as they are unless asked to migrate them, and never mix both
+styles in one class.
+
 ## Load only what you need
 
 | Task | Read |

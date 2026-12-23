@@ -11,8 +11,8 @@ module RuboCop
       # (`Categories`) can be configured. Calls the cop does not know, such as `include` or a plugin's own
       # macro, are left where they are.
       #
-      # Only direct subclasses of `BaseClasses` are checked. The autocorrection moves each macro, with the
-      # comments right above it, into the order expected.
+      # Subclasses of `BaseClasses`, and classes that declare steps, are checked. The autocorrection moves each macro,
+      # with the comments right above it, into the order expected.
       #
       # @example
       #   # bad

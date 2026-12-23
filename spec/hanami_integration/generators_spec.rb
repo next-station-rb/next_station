@@ -3,6 +3,7 @@
 require 'spec_helper'
 require 'digest'
 require 'tmpdir'
+require 'yaml'
 require_relative '../support/subprocess'
 
 RSpec.describe 'NextStation Hanami generators', :slow do
@@ -123,9 +124,9 @@ RSpec.describe 'NextStation Hanami generators', :slow do
       first, second = hanami!(%w[next_station install], %w[next_station install])
       created = first.lines.grep(/^(Created|Updated)/).map { |line| line.split.last }
 
-      expect(created.grep_v(/^\.agents/)).to contain_exactly('config/app.rb', 'app/next_station_operation.rb',
-                                                             'app/action.rb', '.rubocop.yml')
-      expect(second.lines.grep(/^Skipped/).size).to eq(7)
+      expect(created.grep_v(/^(\.agents|AGENTS\.md)/))
+        .to contain_exactly('config/app.rb', 'app/next_station_operation.rb', 'app/action.rb', '.rubocop.yml')
+      expect(second.lines.grep(/^Skipped/).size).to eq(8)
       expect(second).not_to match(/^(Created|Updated)/)
     end
 
@@ -195,6 +196,30 @@ RSpec.describe 'NextStation Hanami generators', :slow do
       expect(read('.agents/agents/next-station.md')).to include('name: next-station')
     end
 
+    it 'adds a note to AGENTS.md, and to the CLAUDE.md the app has, keeping what they say' do
+      write('AGENTS.md', "# Probe\n")
+      write('CLAUDE.md', 'Be brief.')
+      write('GEMINI.md', "@AGENTS.md\n")
+      hanami!(%w[next_station install], %w[next_station install --update-agents])
+
+      expect(read('AGENTS.md')).to start_with("# Probe\n\n<!-- next_station:start -->\n")
+        .and include('`Probe::NextStationOperation`', 'never with `hanami generate operation`')
+      expect(read('AGENTS.md').scan('next_station:start').size).to eq(1)
+      expect(read('CLAUDE.md')).to start_with("Be brief.\n\n<!-- next_station:start -->\n")
+      expect(read('GEMINI.md')).to eq("@AGENTS.md\n")
+    end
+
+    it 'enables the dry-operation cop, unless the app already configures it' do
+      hanami!(%w[next_station install])
+      expect(YAML.safe_load(read('.rubocop.yml')))
+        .to include('AllCops' => { 'NewCops' => 'enable' }, 'NextStation/DryOperationParent' => { 'Enabled' => true })
+
+      disabled = read('.rubocop.yml').sub('Enabled: true', 'Enabled: false')
+      write('.rubocop.yml', disabled)
+      hanami!(%w[next_station install])
+      expect(read('.rubocop.yml')).to eq(disabled)
+    end
+
     it 'updates them by itself when a command runs after the gem changed, in development only' do
       hanami!(%w[next_station install])
       skill = '.agents/skills/next-station/SKILL.md'
@@ -223,6 +248,7 @@ RSpec.describe 'NextStation Hanami generators', :slow do
       hanami!(%w[next_station install --skip-agents])
       expect(exist?('app/next_station_operation.rb')).to be(true)
       expect(exist?('.agents')).to be(false)
+      expect(exist?('AGENTS.md')).to be(false)
     end
 
     it 'shows its examples in the help, without deprecation warnings' do

@@ -4,6 +4,7 @@ require 'hanami/cli'
 require_relative 'generators'
 require_relative 'hanami_cli/agent_files'
 require_relative 'hanami_cli/agent_manifest'
+require_relative 'hanami_cli/agent_note'
 require_relative 'hanami_cli/agent_update'
 
 module NextStation
@@ -83,7 +84,8 @@ module NextStation
       option :skip_action, type: :flag, default: false, desc: 'Leave app/action.rb as it is'
       option :skip_rubocop, type: :flag, default: false, desc: 'Leave .rubocop.yml as it is'
       option :skip_rspec, type: :flag, default: false, desc: 'Leave spec/ as it is'
-      option :skip_agents, type: :flag, default: false, desc: 'Do not write the skill and the sub agent'
+      option :skip_agents, type: :flag, default: false,
+                           desc: 'Do not write the skill, the sub agent and the note in AGENTS.md'
       option :agents, type: :array, required: false,
                       desc: 'Coding agents that get the sub agent in their own directory: ' \
                             "#{AgentFiles::TOOLS.keys.join(', ')} (default: those the app already uses)"
@@ -91,7 +93,8 @@ module NextStation
                              desc: 'Overwrite the skill and the sub agent, after updating the gem for instance'
 
       describe_examples(
-        '' => 'app/next_station_operation.rb, config/app.rb, app/action.rb, .rubocop.yml, spec/support, .agents',
+        '' => 'app/next_station_operation.rb, config/app.rb, app/action.rb, .rubocop.yml, spec/support, ' \
+              '.agents, AGENTS.md',
         '--agents=opencode,claude' => 'Also .opencode/agents, .claude/agents and .claude/skills',
         '--slice=admin' => 'slices/admin/next_station_operation.rb'
       )
@@ -112,7 +115,10 @@ module NextStation
         include_action unless skip_action
         enable_cops unless skip_rubocop
         require_rspec_helpers unless skip_rspec
-        write_agent_files(agents || used_agents, overwrite: update_agents) unless skip_agents
+        return if skip_agents
+
+        write_agent_files(agents || used_agents, overwrite: update_agents)
+        write_agent_notes(namespace, overwrite: update_agents)
       end
 
       private
@@ -141,6 +147,16 @@ module NextStation
         fs.write(AgentManifest::PATH, manifest.to_s) if manifest.changed? && manifest.any?
       rescue JSON::ParserError
         raise Error, "#{AgentManifest::PATH} is not valid JSON: fix it, or delete it and use --update-agents"
+      end
+
+      def write_agent_notes(namespace, overwrite:)
+        [AgentNote::MAIN_FILE, *AgentNote::OTHER_FILES.select { |path| fs.exist?(path) }].each do |path|
+          content = fs.exist?(path) ? fs.read(path) : ''
+          next skipped(path, 'already has the note on NextStation') if AgentNote.covered?(content) && !overwrite
+
+          updated = AgentNote.add(content, namespace)
+          fs.write(path, updated) unless updated == content
+        end
       end
 
       def require_in_app_config
@@ -191,12 +207,21 @@ module NextStation
         path = '.rubocop.yml'
         return skipped(path, 'not found, so the NextStation cops were not enabled') unless fs.exist?(path)
 
-        status, content = Generators.enable_cops(fs.read(path))
-        case status
-        when :present then skipped(path, 'already enables the NextStation cops')
-        when :inline then skipped(path, Generators::INLINE_PLUGINS_HINT)
-        else fs.write(path, content)
-        end
+        content = fs.read(path)
+        status, updated = Generators.enable_cops(content)
+        return skipped(path, Generators::INLINE_PLUGINS_HINT) if status == :inline
+
+        updated = enable_dry_operation_cop(updated)
+        return skipped(path, 'already enables the NextStation cops') if updated == content
+
+        fs.write(path, updated)
+      end
+
+      # Off by default, because it only makes sense in a Hanami app. An app that configures it keeps its choice.
+      def enable_dry_operation_cop(content)
+        return content if content.include?('NextStation/DryOperationParent')
+
+        "#{content.chomp}\n\nNextStation/DryOperationParent:\n  Enabled: true\n"
       end
 
       def require_rspec_helpers
