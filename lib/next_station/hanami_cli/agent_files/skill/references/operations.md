@@ -70,6 +70,30 @@ validate_with Bookshelf::Contracts::Users::AddressContract
 Invalid params end in a `Failure` of type `:validation`, whose `details` are `{ email: ["must be filled"] }`. Keep checks
 that need the database in a step that calls `error!`, not in the contract.
 
+In a `rule`, `key` and `base` decide where the message goes:
+
+| In the rule | In `details` |
+|---|---|
+| `rule(:to) { key.failure("...") }` | `{ to: ["..."] }` |
+| `rule(:from, :to) { key.failure("...") }` | `{ from: ["..."] }`, the first one |
+| `rule(:from, :to) { key(:to).failure("...") }` | `{ to: ["..."] }` |
+| `rule { base.failure("...") }` | `{ nil => ["..."] }`, which is `{ "": ["..."] }` in the JSON of the response |
+
+The empty key is not a bug: dry-validation puts there the errors that belong to no param. Prefer `key(:to)`, so the client
+knows which field to mark, and leave `base` for the errors of the whole input. To give those a name in the responses,
+override `error_body` in `app/action.rb`:
+
+```ruby
+private
+
+def error_body(error)
+  body = super
+  return body unless error.type == :validation
+
+  { **body, details: error.details.transform_keys { |key| key || :base } }
+end
+```
+
 Params the contract does not declare are dropped, with a warning in the log in development and test. When one is dropped
 on purpose, silence it with `config.ignored_dropped_params += [:tracking_id]` in `NextStation.configure`; do not add it to
 the contract only to avoid the warning.

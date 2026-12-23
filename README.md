@@ -335,6 +335,8 @@ end
 
 - When the params are invalid, the operation stops with a `Failure` of type `:validation`, whose `details` hold
   dry-validation's errors, in the locale of the call (`{ email: ["must be filled"] }`).
+- The errors a `rule` adds with `base.failure` belong to no param, so their key is `nil`, `""` in JSON. Use `key.failure`, or
+  `key(:to).failure` in a rule of several params, to point to one.
 - When they are valid, `state.params` is replaced by the coerced and filtered values.
 - With `validate_with`, calling an operation whose `process` lacks `step :validation` raises
   `NextStation::ValidationError`. `skip_validation!` turns validation off (the step does nothing), and

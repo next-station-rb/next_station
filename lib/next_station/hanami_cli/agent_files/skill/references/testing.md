@@ -95,6 +95,7 @@ example for each of these that it has:
 | `optional(:nickname)` | succeeds without the key |
 | `maybe` | succeeds with `nil` |
 | `rule(:email)` | one that breaks it, with everything else valid |
+| `base.failure("...")` in a rule | the same, checked with `with_details(nil => ["..."])`: its key is nil |
 
 Change one param at a time from valid `params`, and check the key in `with_details`, not only the `:validation` type:
 otherwise the example also passes when another param fails.
