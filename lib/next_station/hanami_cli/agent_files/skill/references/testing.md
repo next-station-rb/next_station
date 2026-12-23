@@ -6,6 +6,7 @@ dry-monads' `be_success` and `be_failure`: they do not match NextStation results
 ## Contents
 
 - [Spec of an operation](#spec-of-an-operation)
+- [Spec of the result](#spec-of-the-result)
 - [Spec of the contract](#spec-of-the-contract)
 - [Spec of a new field](#spec-of-a-new-field)
 - [Matchers](#matchers)
@@ -15,8 +16,8 @@ dry-monads' `be_success` and `be_failure`: they do not match NextStation results
 
 ## Spec of an operation
 
-The generator writes a spec that only succeeds and rejects missing params. Complete it with the value, every declared
-error, the effects and [the rest of the contract](#spec-of-the-contract):
+The generator writes a spec that only succeeds and rejects missing params. Complete it with [the
+value](#spec-of-the-result), every declared error, the effects and [the rest of the contract](#spec-of-the-contract):
 
 ```ruby
 # spec/operations/users/create_user_spec.rb
@@ -80,6 +81,39 @@ test env Hanami changes the name in `DATABASE_URL` to end in `_test`, so a `.env
   development data**. If the variable is set, run
   `HANAMI_ENV=test bundle exec rspec`.
 - A `gw.database_url = "..."` written in `config/providers/db.rb`: Hanami 3.0 uses it as is, without `_test`.
+
+## Spec of the result
+
+`be_successful_operation` alone does not look at the value: it passes with a missing field, a wrong type or a
+`result_schema` that does not match. The success example always needs `with`.
+
+When the operation declares a `result_schema`, reading the value checks the fields and their types, and drops the fields the
+schema does not declare. Check the values that matter with `include`; a wrong type raises `NextStation::ResultShapeError`:
+
+```ruby
+expect(result).to be_successful_operation.with(include(email: "ana@example.com"))
+```
+
+Without a schema, check the exact shape once. `match` fails when a field is missing, when one is left over (a
+`password_digest`, for example) and when a type changes:
+
+```ruby
+it "returns the public fields of the user" do
+  expect(result).to be_successful_operation.with(
+    match(id: Integer, email: "ana@example.com", nickname: String, admin: be(true).or(be(false)))
+  )
+end
+```
+
+- Prefer the value when the example knows it, and the class when it does not (an `id`). `be_nil.or(be_a(String))`
+  accepts nil.
+- For a list: `with(all(match(id: Integer, email: String)))`, plus its size, since `all` passes with an empty list.
+- `match` compares hashes. With a schema the value is a struct, so use `include`.
+- With a fake repo, the types of its fields are those the example wrote. To prove the ones of the database, run the
+  example against it, with `:db` and no `deps:`.
+
+Declare a [`result_schema`](operations.md#result-shape) when the value leaves in a response or other operations use it. A
+simple internal operation does not need one.
 
 ## Spec of the contract
 

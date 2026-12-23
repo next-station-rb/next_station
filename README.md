@@ -892,6 +892,8 @@ expect { result }.to publish_log(:info, /created/).with_payload(include(user_id:
 `with`, `with_message`, `with_details` and `with_payload` take a value, a Regexp or any matcher. When one fails, it
 says what the result was: the error type, message and details of a failure, or the value of a success. The names
 carry `operation` so they never clash with dry-monads' `be_success` and `be_failure`, which Hanami apps load too.
+Without `with`, `be_successful_operation` does not read the value, so it passes even if the value does not match the
+`result_schema`.
 `publish_log` collects the logs of its block in the current thread, without touching the logger.
 
 ### Fake operations

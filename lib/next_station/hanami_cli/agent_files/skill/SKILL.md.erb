@@ -115,8 +115,9 @@ when several operations share it. The same goes for errors: `errors do ... end` 
    ```
 
 4. Fill in the contract, the errors and the steps.
-5. Complete the spec: the success path, every declared error, and the contract. The contract needs an example for each
-   required param, predicate, optional param and `rule`; the generated spec only covers the required ones. See
+5. Complete the spec: the success path with the fields and types of its value, every declared error, and the contract. The
+   contract needs an example for each required param, predicate, optional param and `rule`; the generated spec only covers
+   the required ones. See [Spec of the result](references/testing.md#spec-of-the-result) and
    [Spec of the contract](references/testing.md#spec-of-the-contract).
 6. Run `bundle exec rspec <spec path>` and, if RuboCop is set up, `bundle exec rubocop <paths>`.
 
@@ -226,4 +227,6 @@ database too and declare its exception with `rescue_from` (see [references/opera
 15. An action that receives JSON needs `config.formats.accept :json`, its own or inherited. Without it the params arrive
     empty and the contract says `is missing`.
 16. Take the components of a slice from the slice, `Admin::Slice["repos.ban_repo"]`, not from `Hanami.app`.
-17. Never run the specs with `HANAMI_ENV=development`: they empty the database of that env.
+17. Check the value of a success in its spec, `be_successful_operation.with(...)`: without `with`, a missing field or a wrong
+    type passes, even with a `result_schema`.
+18. Never run the specs with `HANAMI_ENV=development`: they empty the database of that env.

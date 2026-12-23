@@ -1,4 +1,5 @@
 class <%= class_name.demodulize %>Test < ActiveSupport::TestCase
+  # Check the fields and types of the result's `value` too.
   test 'succeeds' do
     assert_predicate <%= class_name %>.call(<%= sample_params %>), :success?
   end

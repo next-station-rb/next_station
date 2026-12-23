@@ -226,6 +226,9 @@ result_schema do
 end
 ```
 
+The schema is checked when `value` is read, not when the operation ends, so a wrong type raises
+`NextStation::ResultShapeError` in the caller. [Read it in the spec](testing.md#spec-of-the-result).
+
 Return plain data (a Hash) rather than a repo struct when an action renders it as JSON.
 
 ## Logging
