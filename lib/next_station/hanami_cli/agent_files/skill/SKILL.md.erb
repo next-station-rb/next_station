@@ -237,4 +237,7 @@ database too and declare its exception with `rescue_from` (see [references/opera
     follow [Add a language](references/translations.md#add-a-language).
 19. In a contract, name the params a `rule` compares, `rule(:from, :to)`: without keys it also runs with invalid params and can
     raise. With an optional param, check `key?` first.
-20. Never run the specs with `HANAMI_ENV=development`: they empty the database of that env.
+20. In a `rule`, fail with a symbol, `key.failure(:company_address)`, never with the text, which cannot be translated. Add the
+    symbol to `config/i18n` in every language of the app, `en` always. See
+    [Symbols in a rule](references/translations.md#symbols-in-a-rule).
+21. Never run the specs with `HANAMI_ENV=development`: they empty the database of that env.

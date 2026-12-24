@@ -40,10 +40,32 @@ validate_with do
   end
 
   rule(:email) do
-    key.failure("must be a company address") unless value.end_with?("@example.com")
+    key.failure(:company_address) unless value.end_with?("@example.com")
   end
 end
 ```
+
+The messages of the predicates (`filled`, `gteq?`...) are already translated. The one of a `rule` is a symbol, with its text
+in **every** language of the app:
+
+```yaml
+# config/i18n/en.yml
+en:
+  next_station_validations:
+    errors:
+      company_address: "must be a company address"
+```
+
+```yaml
+# config/i18n/es.yml
+es:
+  next_station_validations:
+    errors:
+      company_address: "debe ser un correo de la empresa"
+```
+
+Do not write the text in the rule: `key.failure("must be a company address")` answers in English to everyone. Always define
+the key in `en`, or the call raises. See [Symbols in a rule](translations.md#symbols-in-a-rule).
 
 Shared by several operations, as a class in `app/contracts/` that inherits from `NextStation::Contract` (not from
 `Dry::Validation::Contract`, which would lose the translated messages):
@@ -84,15 +106,15 @@ params are missing or invalid:
 
 ```ruby
 rule(:from, :to) do
-  key(:to).failure("must be after from") if values[:to] < values[:from]
+  key(:to).failure(:must_be_after_from) if values[:to] < values[:from]
 end
 
 rule(:nickname) do # an optional param: without `key?`, value is nil when the client leaves it out
-  key.failure("is reserved") if key? && value == "admin"
+  key.failure(:reserved) if key? && value == "admin"
 end
 
 rule do
-  base.failure("send at least one field") if values.to_h.except(:id).empty?
+  base.failure(:at_least_one) if values.to_h.except(:id).empty?
 end
 ```
 
@@ -106,10 +128,10 @@ end
 
 | In the rule | In `details` |
 |---|---|
-| `rule(:to) { key.failure("...") }` | `{ to: ["..."] }` |
-| `rule(:from, :to) { key.failure("...") }` | `{ from: ["..."] }`, the first one |
-| `rule(:from, :to) { key(:to).failure("...") }` | `{ to: ["..."] }` |
-| `rule { base.failure("...") }` | `{ nil => ["..."] }`, which is `{ "": ["..."] }` in the JSON of the response |
+| `rule(:to) { key.failure(:late) }` | `{ to: ["..."] }` |
+| `rule(:from, :to) { key.failure(:late) }` | `{ from: ["..."] }`, the first one |
+| `rule(:from, :to) { key(:to).failure(:late) }` | `{ to: ["..."] }` |
+| `rule { base.failure(:at_least_one) }` | `{ nil => ["..."] }`, which is `{ "": ["..."] }` in the JSON of the response |
 
 The empty key is not a bug: dry-validation puts there the errors that belong to no param. Prefer `key(:to)`, so the client
 knows which field to mark, and leave `base` for the errors of the whole input. To give those a name in the responses,
@@ -126,7 +148,7 @@ def error_body(error)
 end
 ```
 
-A symbol, `key.failure(:odd_id)`, is looked up in the translations: see
+The text of `base.failure` goes in another place of the YAML, under `errors.rules`: see
 [Symbols in a rule](translations.md#symbols-in-a-rule).
 
 ## Errors

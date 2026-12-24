@@ -46,7 +46,7 @@ For `pt`, for example:
 
 ## Symbols in a rule
 
-A symbol in a `rule` is a key to translate, while a string is used as it is. The place depends on who fails:
+A symbol in a `rule` is a key to translate, while a string is used as it is, in every locale: use symbols. The place depends on who fails:
 
 ```yaml
 # config/i18n/en.yml, and the same keys in every other language
@@ -59,6 +59,8 @@ en:
         id:
           odd_id: "must be an odd id"          # key.failure(:odd_id), only for the param id
 ```
+
+Values for the message go after the symbol: `key.failure(:company_address, domain: "example.com")` fills `%{domain}`.
 
 These keys must **always** exist in `en`, even if the app does not use it: dry-validation builds each message in `en` first,
 and without it the call raises `Dry::Validation::MissingMessageError` instead of returning a `Failure`.
