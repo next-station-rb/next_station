@@ -1,10 +1,9 @@
 # Writing operations
 
-The params are in [contracts.md](contracts.md), and the shape of the value in [results.md](results.md).
-
 ## Contents
 
 - [State and results](#state-and-results)
+- [Contract and result shape](#contract-and-result-shape)
 - [Errors](#errors)
 - [Expected exceptions](#expected-exceptions)
 - [Flow control](#flow-control)
@@ -23,6 +22,37 @@ A call builds one `state` and hands it to each step:
 
 `call(params, context)` returns a result with `success?`, `failure?`, `value` and `error` (`type`, `message`, `details`,
 `help_url`). Pass the params in braces when there is a context: `CreateUser.call({ email: "a@b.c" }, { locale: :es })`.
+
+## Contract and result shape
+
+The short version, enough for a simple operation:
+
+```ruby
+validate_with do
+  params do
+    required(:title).filled(:string)
+    optional(:due_on).maybe(:date)
+  end
+end
+
+process do
+  step :validation # runs the contract
+  step :persist
+end
+
+result_at :todo
+
+result_schema do
+  attribute :id, NextStation::Types::Integer
+  attribute :title, NextStation::Types::String
+  attribute :due_on, NextStation::Types::Date.optional
+end
+```
+
+- Invalid params end in a `Failure` of type `:validation`, with the messages in `details`. For a `rule`, its translated
+  messages or a shared contract, read [contracts.md](contracts.md).
+- A value with another shape raises `NextStation::ResultShapeError` when it is read. For the other types, your own, lists or a
+  shape several operations share, read [results.md](results.md).
 
 ## Errors
 
