@@ -5,7 +5,7 @@ require 'bigdecimal'
 require 'date'
 
 RSpec.describe NextStation::Types do
-  # The README and the skill for coding agents list these types.
+  # The README and the skill for coding agents list these types of dry-types.
   {
     String: 'text', Integer: 1, Float: 1.5, Decimal: BigDecimal('1.5'), Bool: false, Date: Date.new(2026, 1, 2),
     Time: Time.at(0), DateTime: DateTime.new(2026, 1, 2), Symbol: :open, Hash: { a: 1 }, Any: nil

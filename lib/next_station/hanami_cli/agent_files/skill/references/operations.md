@@ -266,8 +266,7 @@ Return plain data (a Hash) rather than a repo struct when an action renders it a
 
 ## Types
 
-`NextStation::Types` holds **all the types of dry-types**, plus two of its own. There is no need to look for them in the
-gem's source:
+`NextStation::Types` holds **all the types of dry-types**, plus the ones the gem adds. The usual ones of dry-types:
 
 | Value | Type |
 |---|---|
@@ -278,8 +277,6 @@ gem's source:
 | Others | `NextStation::Types::Symbol`, `Hash`, `Any` |
 | A list | `NextStation::Types::Array.of(NextStation::Types::String)` |
 | One of a few values | `NextStation::Types::String.enum("open", "done")` |
-| Text without the spaces around it | `NextStation::Types::StrippedString` |
-| An email, stripped and in lower case | `NextStation::Types::Email` |
 
 ```ruby
 result_schema do
@@ -293,15 +290,22 @@ end
 They are strict: they check the value and do not convert it, so `"true"` is not a `Bool` nor a `DateTime` a `Time`. In a
 contract use the symbols instead, `filled(:bool)`, `filled(:time)`, which do convert what the client sends.
 
-To list them all, or to see what one accepts:
+The gem adds types for common cases, such as `NextStation::Types::Email`, and new versions may bring more. Before writing
+your own, see the ones of the installed version, each with a comment on what it does:
+
+```bash
+cat "$(bundle show next_station)/lib/next_station/types.rb"
+```
+
+To list all the names, dry-types included, or to see what a type accepts:
 
 ```bash
 bundle exec ruby -e 'require "next_station"; puts NextStation::Types.constants.sort'
 bundle exec ruby -e 'require "next_station"; p NextStation::Types::Bool["true"]' # raises when it does not
 ```
 
-**Types of the app.** Hanami creates `lib/bookshelf/types.rb` for them. Look there before writing one, and add there those
-that several classes use, never to `NextStation::Types`:
+**Types of the app.** Hanami creates `lib/bookshelf/types.rb` for them. Look there too before writing one, and add
+there those that several classes use, never to `NextStation::Types`:
 
 ```ruby
 # lib/bookshelf/types.rb
