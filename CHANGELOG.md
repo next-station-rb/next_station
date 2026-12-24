@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The skill has a reference for contracts and another for results, out of the one for operations, so an agent loads only what
+  its task needs.
 - The skill has a reference for translations. It and the README tell how to add a language to an app, where the message of a
   symbol in a `rule` is looked up (`key.failure(:odd_id)`, `base.failure(:at_least_one)`), and why it must exist in `en`
   too.

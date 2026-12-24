@@ -56,8 +56,9 @@ styles in one class.
 | Task | Read |
 |---|---|
 | Install, generators, slices, actions, RuboCop | [references/hanami.md](references/hanami.md) |
-| Validation, errors, flow control, nesting, transactions, results, logging | [references/operations.md](references/operations.md) |
-| Types for a `result_schema` or a contract (`Bool`, `Time`...), and your own | [Types](references/operations.md#types) |
+| Write or change steps: errors, `rescue_from`, flow control, nesting, transactions, logging | [references/operations.md](references/operations.md) |
+| Add or change a param, a `rule` or its messages; share a contract | [references/contracts.md](references/contracts.md) |
+| Declare a `result_schema`, find or write a type, several operations on one record, lists | [references/results.md](references/results.md) |
 | Specs for operations, contracts and actions | [references/testing.md](references/testing.md) |
 | Relations, repos and repo specs | [references/database.md](references/database.md) |
 | Translate messages, add a language, the locale of a request | [references/translations.md](references/translations.md) |
@@ -118,7 +119,7 @@ when several operations share it. The same goes for errors: `errors do ... end` 
    ```
 
 4. Fill in the contract, the errors and the steps. For several operations on the same record, see
-   [Operations that share a result](references/operations.md#operations-that-share-a-result).
+   [Operations that share a result](references/results.md#operations-that-share-a-result).
 5. Complete the spec: the success path with the fields and types of its value, every declared error, and the contract. The
    contract needs an example for each required param, predicate, optional param and `rule`; the generated spec only covers
    the required ones. See [Spec of the result](references/testing.md#spec-of-the-result) and

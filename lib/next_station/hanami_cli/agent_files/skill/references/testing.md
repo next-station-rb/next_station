@@ -110,13 +110,13 @@ end
 - For a list: `with(all(match(id: Integer, email: String)))`, plus its size, since `all` passes with an empty list.
 - When `match` fails because of extra fields, such as `created_at`, the operation is returning them. Do not switch to
   `include` only to pass. If clients should not get them, leave them out in the step: see
-  [Operations that share a result](operations.md#operations-that-share-a-result). If they should, add them to the `match`.
+  [Operations that share a result](results.md#operations-that-share-a-result). If they should, add them to the `match`.
 - Make a fake repo return the same columns as the real one, `created_at` included. Otherwise the spec cannot see them leave.
 - `match` compares hashes. With a schema the value is a struct, so use `include`.
 - With a fake repo, the types of its fields are those the example wrote. To prove the ones of the database, run the
   example against it, with `:db` and no `deps:`.
 
-Declare a [`result_schema`](operations.md#result-shape) when the value leaves in a response or other operations use it. A
+Declare a [`result_schema`](results.md#result-shape) when the value leaves in a response or other operations use it. A
 simple internal operation does not need one.
 
 ## Spec of the contract
