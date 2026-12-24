@@ -153,4 +153,28 @@ RSpec.describe 'Input Validation (dry-validation)' do
       expect(result.error.message).to eq('Custom val')
     end
   end
+
+  # The README and the skill for coding agents warn about it.
+  describe 'a rule that compares two params' do
+    def range(*keys)
+      Class.new(NextStation::Operation) do
+        validate_with do
+          params do
+            required(:from).filled(:integer)
+            required(:to).filled(:integer)
+          end
+          rule(*keys) { base.failure('is inverted') if values[:from] > values[:to] }
+        end
+        process { step :validation }
+      end
+    end
+
+    it 'does not run with invalid params when it names them' do
+      expect(range(:from, :to).call({ from: 1 }).error.details).to eq(to: ['is missing'])
+    end
+
+    it 'runs and raises when it names none' do
+      expect { range.call({ from: 1 }) }.to raise_error(ArgumentError, /comparison/)
+    end
+  end
 end

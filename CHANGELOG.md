@@ -5,6 +5,8 @@
 - The skill has a reference for translations. It and the README tell how to add a language to an app, where the message of a
   symbol in a `rule` is looked up (`key.failure(:odd_id)`, `base.failure(:at_least_one)`), and why it must exist in `en`
   too.
+- The skill tells how to read the params in a `rule` (`value`, `values`, `key?`), and that one without keys also runs with
+  invalid params, how several operations share a result and errors, and what to do when `match` finds extra fields in a list.
 - The skill tells to leave `config.i18n` off in Hanami, and how to take the locale of a request from its headers.
 
 ## 1.2.0

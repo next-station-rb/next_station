@@ -335,6 +335,8 @@ end
 
 - When the params are invalid, the operation stops with a `Failure` of type `:validation`, whose `details` hold
   dry-validation's errors, in the locale of the call (`{ email: ["must be filled"] }`).
+- A `rule` with keys runs only when those params are valid, but one without keys always runs: `values[:from] > values[:to]`
+  in it raises when a param is missing. Name them, `rule(:from, :to)`, and check `key?` for an optional one.
 - The errors a `rule` adds with `base.failure` belong to no param, so their key is `nil`, `""` in JSON. Use `key.failure`, or
   `key(:to).failure` in a rule of several params, to point to one.
 - When they are valid, `state.params` is replaced by the coerced and filtered values.

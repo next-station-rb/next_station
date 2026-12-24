@@ -115,7 +115,8 @@ when several operations share it. The same goes for errors: `errors do ... end` 
      --steps=persist --transaction
    ```
 
-4. Fill in the contract, the errors and the steps.
+4. Fill in the contract, the errors and the steps. For several operations on the same record, see
+   [Operations that share a result](references/operations.md#operations-that-share-a-result).
 5. Complete the spec: the success path with the fields and types of its value, every declared error, and the contract. The
    contract needs an example for each required param, predicate, optional param and `rule`; the generated spec only covers
    the required ones. See [Spec of the result](references/testing.md#spec-of-the-result) and
@@ -232,4 +233,6 @@ database too and declare its exception with `rescue_from` (see [references/opera
     type passes, even with a `result_schema`.
 18. Do not turn `NextStation.config.i18n` on in Hanami: the files in `config/i18n` already work without it. To add a language,
     follow [Add a language](references/translations.md#add-a-language).
-19. Never run the specs with `HANAMI_ENV=development`: they empty the database of that env.
+19. In a contract, name the params a `rule` compares, `rule(:from, :to)`: without keys it also runs with invalid params and can
+    raise. With an optional param, check `key?` first.
+20. Never run the specs with `HANAMI_ENV=development`: they empty the database of that env.

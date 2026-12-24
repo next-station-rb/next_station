@@ -4,6 +4,7 @@
 
 - [State and results](#state-and-results)
 - [Contracts](#contracts)
+- [Rules of a contract](#rules-of-a-contract)
 - [Errors](#errors)
 - [Expected exceptions](#expected-exceptions)
 - [Flow control](#flow-control)
@@ -11,6 +12,7 @@
 - [Nested operations](#nested-operations)
 - [Transactions and after_commit](#transactions-and-after_commit)
 - [Result shape](#result-shape)
+- [Operations that share a result](#operations-that-share-a-result)
 - [Logging](#logging)
 
 ## State and results
@@ -70,7 +72,36 @@ validate_with Bookshelf::Contracts::Users::AddressContract
 Invalid params end in a `Failure` of type `:validation`, whose `details` are `{ email: ["must be filled"] }`. Keep checks
 that need the database in a step that calls `error!`, not in the contract.
 
-In a `rule`, `key` and `base` decide where the message goes:
+Params the contract does not declare are dropped, with a warning in the log in development and test. When one is dropped
+on purpose, silence it with `config.ignored_dropped_params += [:tracking_id]` in `NextStation.configure`; do not add it to
+the contract only to avoid the warning.
+
+## Rules of a contract
+
+A `rule` with keys runs only when those params passed their checks. A `rule` without keys **always** runs, even when the
+params are missing or invalid:
+
+```ruby
+rule(:from, :to) do
+  key(:to).failure("must be after from") if values[:to] < values[:from]
+end
+
+rule(:nickname) do # an optional param: without `key?`, value is nil when the client leaves it out
+  key.failure("is reserved") if key? && value == "admin"
+end
+
+rule do
+  base.failure("send at least one field") if values.to_h.except(:id).empty?
+end
+```
+
+- `value`: the param of the rule, the first one when it has several. `key?`: whether the client sent it.
+- `values`: all the declared params, coerced. `values[:from]`, `values.key?(:from)`, `values[:address, :city]` for nested
+  ones, and `values.to_h` for any Hash method.
+- To compare params, name them, as `rule(:from, :to)` does. In a `rule` without keys, `values[:to] < values[:from]` raises
+  when one is missing or has a wrong type, and the call ends in an exception instead of a `Failure`.
+
+`key` and `base` decide where the message goes:
 
 | In the rule | In `details` |
 |---|---|
@@ -96,10 +127,6 @@ end
 
 A symbol, `key.failure(:odd_id)`, is looked up in the translations: see
 [Symbols in a rule](translations.md#symbols-in-a-rule).
-
-Params the contract does not declare are dropped, with a warning in the log in development and test. When one is dropped
-on purpose, silence it with `config.ignored_dropped_params += [:tracking_id]` in `NextStation.configure`; do not add it to
-the contract only to avoid the warning.
 
 ## Errors
 
@@ -233,6 +260,50 @@ The schema is checked when `value` is read, not when the operation ends, so a wr
 `NextStation::ResultShapeError` in the caller. [Read it in the spec](testing.md#spec-of-the-result).
 
 Return plain data (a Hash) rather than a repo struct when an action renders it as JSON.
+
+## Operations that share a result
+
+For a set such as find, list, create and update, write the shared parts once and generate each operation:
+
+1. The errors they share, such as `:not_found`, go in a class that the base operation uses: see [Errors](#errors) and
+   [the base class](hanami.md#install). Then every operation can call `error!(type: :not_found)`.
+2. The shape goes in a struct:
+
+   ```ruby
+   # app/results/todo.rb
+   # auto_register: false
+   # frozen_string_literal: true
+
+   require "dry/struct"
+
+   module Bookshelf
+     module Results
+       # What the operations of todos return.
+       class Todo < Dry::Struct
+         attribute :id, NextStation::Types::Integer
+         attribute :title, NextStation::Types::String
+       end
+     end
+   end
+   ```
+
+3. Generate each one, `operations.todos.find_todo id:integer --steps=find`, and add the schema to those that return one
+   record:
+
+   ```ruby
+   result_at :todo
+   result_schema Bookshelf::Results::Todo
+   ```
+
+A schema describes a Hash, so a **list** cannot use it directly: it raises `NextStation::ResultShapeError`. Build each row
+with the struct, which also leaves out the columns it does not declare. The `to_h` is needed for the JSON:
+
+```ruby
+def list(state)
+  state[:todos] = todo_repo.all.map { |todo| Bookshelf::Results::Todo.new(todo.to_h).to_h }
+  state
+end
+```
 
 ## Logging
 
