@@ -126,7 +126,7 @@ RSpec.describe 'NextStation Hanami generators', :slow do
 
       expect(created.grep_v(/^(\.agents|AGENTS\.md)/))
         .to contain_exactly('config/app.rb', 'app/next_station_operation.rb', 'app/action.rb', '.rubocop.yml')
-      expect(second.lines.grep(/^Skipped/).size).to eq(8)
+      expect(second.lines.grep(/^Skipped/).size).to eq(7)
       expect(second).not_to match(/^(Created|Updated)/)
     end
 
@@ -163,37 +163,35 @@ RSpec.describe 'NextStation Hanami generators', :slow do
       expect(hanami!(%w[next_station install]).first).to include('Skipped spec/spec_helper.rb: not found (no RSpec)')
     end
 
-    it 'writes the skill and the sub agent in .agents, and nothing for tools the app does not use' do
+    it 'writes the skill in .agents, and nothing for tools the app does not use' do
       output, = hanami!(%w[next_station install])
 
       expect(output).to include('Created .agents/skills/next-station/SKILL.md',
-                                'Created .agents/skills/next-station/references/testing.md',
-                                'Created .agents/agents/next-station.md')
+                                'Created .agents/skills/next-station/references/testing.md')
+      expect(exist?('.agents/agents')).to be(false)
       expect(%w[.opencode .claude .cursor .gemini .codex].select { |dir| exist?(dir) }).to be_empty
     end
 
-    it 'adds the sub agent of the tools the app uses, or of those --agents names' do
-      write('opencode.json', '{}')
+    it 'copies the skill for Claude Code when the app uses it, or when --agents names it' do
       hanami!(%w[next_station install], %w[next_station install --agents=claude,codex])
 
-      expect(read('.opencode/agents/next-station.md')).to include("mode: subagent\n")
       expect(read('.claude/skills/next-station/SKILL.md')).to eq(read('.agents/skills/next-station/SKILL.md'))
-      expect(exist?('.claude/agents/next-station.md')).to be(true)
-      expect(exist?('.codex/agents/next-station.toml')).to be(true)
-      expect(exist?('.cursor')).to be(false)
+      expect(%w[.claude/agents .codex].select { |dir| exist?(dir) }).to be_empty
+
+      FileUtils.rm_rf(File.join(root, '.claude'))
+      write('CLAUDE.md', 'Be brief.')
+      hanami!(%w[next_station install])
+      expect(exist?('.claude/skills/next-station/SKILL.md')).to be(true)
     end
 
     it 'keeps edited agent files unless --update-agents is given' do
       write('.agents/skills/next-station/SKILL.md', 'edited')
-      write('.agents/agents/next-station.md', 'edited')
 
       hanami!(%w[next_station install])
       expect(read('.agents/skills/next-station/SKILL.md')).to eq('edited')
-      expect(read('.agents/agents/next-station.md')).to eq('edited')
 
       hanami!(%w[next_station install --update-agents])
       expect(read('.agents/skills/next-station/SKILL.md')).to include('name: next-station')
-      expect(read('.agents/agents/next-station.md')).to include('name: next-station')
     end
 
     it 'adds a note to AGENTS.md, and to the CLAUDE.md the app has, keeping what they say' do
@@ -256,7 +254,7 @@ RSpec.describe 'NextStation Hanami generators', :slow do
       # The help exits, with a status that depends on the version of dry-cli.
       (output,), = run(%w[next_station install --help])
 
-      expect(output).to include('--agents=opencode,claude', 'Also .opencode/agents')
+      expect(output).to include('--agents=claude', 'Also .claude/skills')
       expect(output).not_to include('deprecated')
     end
 

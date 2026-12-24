@@ -123,7 +123,7 @@ NextStation/HardcodedDependency:
   (`lib/next_station/hanami_cli.rb`): `spec/rails_integration/generators_spec.rb` and
   `spec/hanami_integration/generators_spec.rb` run RuboCop with the NextStation cops on them. Both share the operation
   template and the argument checks in `lib/next_station/generators.rb`.
-- `hanami next_station install` writes a skill and a sub agent for coding agents, whose templates are in
+- `hanami next_station install` writes a skill for coding agents, whose templates are in
   `lib/next_station/hanami_cli/agent_files/`, and a note in `AGENTS.md` (`AgentNote`). When you change the public API, the generators, the matchers or the
   layout of an app, update the skill too. Its examples follow the same rules as the README's. Apps get the new texts
   when `NextStation::VERSION` grows (`AgentUpdate`), which must never touch files the app edited, nor run outside

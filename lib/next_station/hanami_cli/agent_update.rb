@@ -6,8 +6,9 @@ require_relative 'agent_manifest'
 
 module NextStation
   module HanamiCLI
-    # Brings the skill and the sub agents up to date after the gem changes. Bundler has no hook for that, so it runs
-    # when the `hanami` CLI loads NextStation in an app. Only groups the app did not edit are written again.
+    # Brings the skill up to date after the gem changes. Bundler has no hook for that, so it runs
+    # when the `hanami` CLI loads NextStation in an app. Only groups the app did not edit are written again, or
+    # deleted when the gem no longer has them, as the sub agents of 1.1 to 1.3.
     # @api private
     class AgentUpdate
       # In development only: a deploy or a CI job must not change the app's files.
@@ -44,11 +45,25 @@ module NextStation
 
       def update(group)
         files = available[group]
-        case files && @manifest.status(group)
+        return retire(group) unless files
+
+        case @manifest.status(group)
         when :intact then replace(group, files)
         when :edited then keep(group)
         else @manifest.forget(group)
         end
+      end
+
+      def retire(group)
+        case @manifest.status(group)
+        when :intact
+          @manifest.files(group).each { |path| File.delete(File.join(@root, path)) }
+          @err.puts "NextStation #{VERSION} no longer has #{group}, so it was deleted"
+        when :edited
+          @err.puts "NextStation #{VERSION} no longer has #{group}, but yours was edited, so it was kept: " \
+                    'it is yours now'
+        end
+        @manifest.forget(group)
       end
 
       def replace(group, files)

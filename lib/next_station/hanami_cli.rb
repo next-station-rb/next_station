@@ -73,7 +73,7 @@ module NextStation
 
     # `hanami next_station install`: requires NextStation in config/app.rb, writes the base operation, includes
     # NextStation::Action in the base action, enables the cops in .rubocop.yml, requires NextStation's RSpec helpers
-    # when the app uses RSpec, and writes a skill and a sub agent for coding agents (see {AgentFiles}).
+    # when the app uses RSpec, and writes a skill for coding agents (see {AgentFiles}).
     class Install < ::Hanami::CLI::Commands::App::Command
       extend Examples
       include Paths
@@ -85,17 +85,17 @@ module NextStation
       option :skip_rubocop, type: :flag, default: false, desc: 'Leave .rubocop.yml as it is'
       option :skip_rspec, type: :flag, default: false, desc: 'Leave spec/ as it is'
       option :skip_agents, type: :flag, default: false,
-                           desc: 'Do not write the skill, the sub agent and the note in AGENTS.md'
+                           desc: 'Do not write the skill and the note in AGENTS.md'
       option :agents, type: :array, required: false,
-                      desc: 'Coding agents that get the sub agent in their own directory: ' \
-                            "#{AgentFiles::TOOLS.keys.join(', ')} (default: those the app already uses)"
+                      desc: "Coding agents you use: #{AgentFiles::TOOLS.keys.join(', ')}. Only claude needs its " \
+                            'own copy of the skill (default: those the app already uses)'
       option :update_agents, type: :flag, default: false,
-                             desc: 'Overwrite the skill and the sub agent, after updating the gem for instance'
+                             desc: 'Overwrite the skill, after updating the gem for instance'
 
       describe_examples(
         '' => 'app/next_station_operation.rb, config/app.rb, app/action.rb, .rubocop.yml, spec/support, ' \
               '.agents, AGENTS.md',
-        '--agents=opencode,claude' => 'Also .opencode/agents, .claude/agents and .claude/skills',
+        '--agents=claude' => 'Also .claude/skills',
         '--slice=admin' => 'slices/admin/next_station_operation.rb'
       )
 

@@ -13,16 +13,12 @@ RSpec.describe NextStation::HanamiCLI::AgentFiles do
 
   def front_matter(content) = YAML.safe_load(content[/\A---\n(.*?)^---\n/m, 1])
 
-  it 'gives the shared directories only when no tool is named' do
-    expect(described_class.groups([]).keys).to eq(%w[.agents/skills/next-station .agents/agents/next-station.md])
+  it 'gives the shared directory only when no tool is named' do
+    expect(described_class.groups([]).keys).to eq(%w[.agents/skills/next-station])
   end
 
-  it 'gives each tool the sub agent in its directory, and Claude Code its own copy of the skill' do
-    expect(groups.keys).to contain_exactly(
-      '.agents/skills/next-station', '.claude/skills/next-station', '.agents/agents/next-station.md',
-      '.opencode/agents/next-station.md', '.claude/agents/next-station.md', '.cursor/agents/next-station.md',
-      '.gemini/agents/next-station.md', '.codex/agents/next-station.toml'
-    )
+  it 'gives Claude Code its own copy, and nothing to the tools that read the shared directory' do
+    expect(groups.keys).to contain_exactly('.agents/skills/next-station', '.claude/skills/next-station')
     expect(groups.fetch('.claude/skills/next-station').values).to eq(skill.values)
   end
 
@@ -66,21 +62,5 @@ RSpec.describe NextStation::HanamiCLI::AgentFiles do
     examples.each do |path, code|
       expect(RuboCop::ProcessedSource.new(code, 3.3)).to be_valid_syntax, "#{path}:\n#{code}"
     end
-  end
-
-  it 'marks the OpenCode one as a sub agent, a field the other tools do not have' do
-    sub_agent = ->(path) { front_matter(groups.fetch(path).fetch(path)) }
-
-    expect(sub_agent['.opencode/agents/next-station.md']).to include('name' => 'next-station', 'mode' => 'subagent')
-    expect(sub_agent['.gemini/agents/next-station.md'].keys).to eq(%w[name description])
-  end
-
-  it 'writes the Codex one as TOML, with the instructions in a literal string' do
-    path = '.codex/agents/next-station.toml'
-
-    expect(described_class.instructions).not_to include("'''")
-    expect(described_class::DESCRIPTION).not_to match(/["\\]/)
-    expect(groups.fetch(path).fetch(path))
-      .to include(%(name = "next-station"\n), "developer_instructions = '''\n#{described_class.instructions}'''\n")
   end
 end
