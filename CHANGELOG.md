@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.4.0
 
 - The sub agent for coding agents is gone: `hanami next_station install` writes only the skill and the note in `AGENTS.md`.
   The first `hanami` command run in development after updating deletes the sub agents an older version wrote, and keeps
