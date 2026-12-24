@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.3.0
 
 - New cop `NextStation/HardcodedDependency`, **on by default**: it flags the objects, nested operations and container components
   an operation uses by name in its methods (`Mailer.new`, `FindUser.call`, `Hanami.app["..."]`) instead of declaring them with
