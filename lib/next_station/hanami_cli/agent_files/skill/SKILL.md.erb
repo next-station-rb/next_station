@@ -229,4 +229,6 @@ database too and declare its exception with `rescue_from` (see [references/opera
 16. Take the components of a slice from the slice, `Admin::Slice["repos.ban_repo"]`, not from `Hanami.app`.
 17. Check the value of a success in its spec, `be_successful_operation.with(...)`: without `with`, a missing field or a wrong
     type passes, even with a `result_schema`.
-18. Never run the specs with `HANAMI_ENV=development`: they empty the database of that env.
+18. Do not turn `NextStation.config.i18n` on in Hanami: the files in `config/i18n` already work without it. To add a language,
+    follow [Translations](references/hanami.md#translations).
+19. Never run the specs with `HANAMI_ENV=development`: they empty the database of that env.

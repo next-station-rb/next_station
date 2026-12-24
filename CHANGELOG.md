@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- The skill and the README tell how to add a language to an app, where the message of a symbol in a `rule` is looked up
+  (`key.failure(:odd_id)`, `base.failure(:at_least_one)`), and why it must exist in `en` too.
+- The skill tells to leave `config.i18n` off in Hanami, and how to take the locale of a request from its headers.
+
 ## 1.2.0
 
 - In development and test, an operation logs a warning with the names of the params its contract dropped, since a field

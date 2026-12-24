@@ -403,7 +403,15 @@ result = CreateUser.new.call({ email: "taken@example.com" }, { locale: :es })
 result.error.message # => "El correo taken@example.com ya existe"
 ```
 
-NextStation ships the validation messages in English and Spanish.
+NextStation ships the validation messages in English and Spanish, in
+[`lib/next_station/config/errors.yml`](lib/next_station/config/errors.yml). To add a language, copy a whole block of that
+file to your locale files and translate it: when one message of a call is missing, all its `details` come in the next locale
+of the [fallbacks](#fallbacks).
+
+A symbol in a `rule` is looked up in the same place: `key.failure(:odd_id)` in `next_station_validations.errors.odd_id` (or
+`errors.rules.<param>.odd_id`), and `base.failure(:at_least_one)` in `errors.rules.at_least_one`. Define these keys in `en`
+too, even if the app does not use it: dry-validation builds each message in `en` first, and raises
+`Dry::Validation::MissingMessageError` without it.
 
 ### Fallbacks
 
@@ -461,8 +469,9 @@ NextStation fills the templates itself, so a missing key still raises `NextStati
 fallbacks (`config.i18n.fallbacks`) are not used: the rules above decide which locale comes next. Outside Rails,
 enable it before defining operations, and preferably before I18n loads its files.
 
-With Hanami, leave `config.i18n` off: each slice's own i18n component plays this role for error messages (see
-[Slices](#slices)).
+With Hanami, leave `config.i18n` off: each slice's `config/i18n` files play this role, for error and validation messages (see
+[Slices](#slices)). Turned on, it would look for the validation messages in the global `I18n.load_path`, where Hanami puts
+none of them.
 
 ## Transactions and after_commit
 
