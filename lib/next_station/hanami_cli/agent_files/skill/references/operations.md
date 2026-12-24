@@ -3,14 +3,13 @@
 ## Contents
 
 - [State and results](#state-and-results)
-- [Contracts](#contracts)
+- [Contract and result shape](#contract-and-result-shape)
 - [Errors](#errors)
 - [Expected exceptions](#expected-exceptions)
 - [Flow control](#flow-control)
 - [Dependencies](#dependencies)
 - [Nested operations](#nested-operations)
 - [Transactions and after_commit](#transactions-and-after_commit)
-- [Result shape](#result-shape)
 - [Logging](#logging)
 
 ## State and results
@@ -24,79 +23,36 @@ A call builds one `state` and hands it to each step:
 `call(params, context)` returns a result with `success?`, `failure?`, `value` and `error` (`type`, `message`, `details`,
 `help_url`). Pass the params in braces when there is a context: `CreateUser.call({ email: "a@b.c" }, { locale: :es })`.
 
-## Contracts
+## Contract and result shape
 
-Inline, in the operation that uses it:
+The short version, enough for a simple operation:
 
 ```ruby
 validate_with do
   params do
-    required(:email).filled(:string, format?: /@/)
-    required(:age).filled(:integer, gteq?: 18)
-    optional(:nickname).maybe(:string)
+    required(:title).filled(:string)
+    optional(:due_on).maybe(:date)
   end
+end
 
-  rule(:email) do
-    key.failure("must be a company address") unless value.end_with?("@example.com")
-  end
+process do
+  step :validation # runs the contract
+  step :persist
+end
+
+result_at :todo
+
+result_schema do
+  attribute :id, NextStation::Types::Integer
+  attribute :title, NextStation::Types::String
+  attribute :due_on, NextStation::Types::Date.optional
 end
 ```
 
-Shared by several operations, as a class in `app/contracts/` that inherits from `NextStation::Contract` (not from
-`Dry::Validation::Contract`, which would lose the translated messages):
-
-```ruby
-# app/contracts/users/address_contract.rb
-# auto_register: false
-# frozen_string_literal: true
-
-module Bookshelf
-  module Contracts
-    module Users
-      class AddressContract < NextStation::Contract
-        params do
-          required(:city).filled(:string)
-        end
-      end
-    end
-  end
-end
-```
-
-```ruby
-validate_with Bookshelf::Contracts::Users::AddressContract
-```
-
-Invalid params end in a `Failure` of type `:validation`, whose `details` are `{ email: ["must be filled"] }`. Keep checks
-that need the database in a step that calls `error!`, not in the contract.
-
-In a `rule`, `key` and `base` decide where the message goes:
-
-| In the rule | In `details` |
-|---|---|
-| `rule(:to) { key.failure("...") }` | `{ to: ["..."] }` |
-| `rule(:from, :to) { key.failure("...") }` | `{ from: ["..."] }`, the first one |
-| `rule(:from, :to) { key(:to).failure("...") }` | `{ to: ["..."] }` |
-| `rule { base.failure("...") }` | `{ nil => ["..."] }`, which is `{ "": ["..."] }` in the JSON of the response |
-
-The empty key is not a bug: dry-validation puts there the errors that belong to no param. Prefer `key(:to)`, so the client
-knows which field to mark, and leave `base` for the errors of the whole input. To give those a name in the responses,
-override `error_body` in `app/action.rb`:
-
-```ruby
-private
-
-def error_body(error)
-  body = super
-  return body unless error.type == :validation
-
-  { **body, details: error.details.transform_keys { |key| key || :base } }
-end
-```
-
-Params the contract does not declare are dropped, with a warning in the log in development and test. When one is dropped
-on purpose, silence it with `config.ignored_dropped_params += [:tracking_id]` in `NextStation.configure`; do not add it to
-the contract only to avoid the warning.
+- Invalid params end in a `Failure` of type `:validation`, with the messages in `details`. For a `rule`, its translated
+  messages or a shared contract, read [contracts.md](contracts.md).
+- A value with another shape raises `NextStation::ResultShapeError` when it is read. For the other types, your own, lists or a
+  shape several operations share, read [results.md](results.md).
 
 ## Errors
 
@@ -171,6 +127,9 @@ include Deps["repos.user_repo", "mailers.welcome"] # components of the container
 depends clock: -> { Time }                         # plain objects, read with dependency(:clock)
 ```
 
+Do not use them by name in a step (`Mailer.new`, `FindUser.call(...)`, `Hanami.app["repos.user_repo"]`): a spec could not
+replace them. Value objects are fine.
+
 `deps:` overrides both: `CreateUser.new(deps: { user_repo: fake, clock: fake_clock })`.
 
 ## Nested operations
@@ -212,24 +171,6 @@ end
 - `error!` or an exception inside the block rolls it back. Do not raise `Sequel::Rollback` or open a transaction by hand.
 - Keep slow calls (HTTP, email) out of the block.
 - `after_commit` runs once the outermost transaction commits, and never after a `Failure`. It cannot change the result.
-
-## Result shape
-
-The value is `state[:result]`, or the key given to `result_at`. `result_schema` checks its shape and returns a struct:
-
-```ruby
-result_at :user
-
-result_schema do
-  attribute :id, NextStation::Types::Integer
-  attribute :email, NextStation::Types::String
-end
-```
-
-The schema is checked when `value` is read, not when the operation ends, so a wrong type raises
-`NextStation::ResultShapeError` in the caller. [Read it in the spec](testing.md#spec-of-the-result).
-
-Return plain data (a Hash) rather than a repo struct when an action renders it as JSON.
 
 ## Logging
 

@@ -6,7 +6,6 @@
 - [Generate an operation](#generate-an-operation)
 - [Slices](#slices)
 - [Actions](#actions)
-- [Translations](#translations)
 - [RuboCop](#rubocop)
 
 ## Install
@@ -112,6 +111,9 @@ end
   `render_result(response, result) { |user| { id: user[:id] } }`.
 - A `Failure` renders `{ "error": { "type", "message", "details" } }` with the status that `error_status` maps to its
   type, or 422. Statuses shared by several actions go in `app/action.rb`.
+- The request has no `headers` method: read them with `request.env["HTTP_ACCEPT_LANGUAGE"]`, and do not rescue
+  `NoMethodError`, which hides this kind of mistake. To answer in the client's language, see
+  [The locale of a request](translations.md#the-locale-of-a-request).
 - When the client leaves the `user` key out, the operation gets nil and fails its validation, as with no params.
 - Test it with an [action spec](testing.md#action-spec) or a [request spec](testing.md#request-spec).
 - Pass who is calling in the context, not in the params:
@@ -134,25 +136,14 @@ def handle(request, response)
 end
 ```
 
-## Translations
-
-The locale of a call is `context[:locale]`, else the slice's i18n locale. Messages can stay in the operation
-(`message en: "...", es: "..."`) or live in the slice's `config/i18n`, which wins over them:
-
-```yaml
-# config/i18n/es.yml
-es:
-  next_station:
-    errors:
-      not_found: "No encontrado"                        # any operation
-      bookshelf/operations/users/create_user:
-        email_taken: "Ya existe una cuenta con %{email}"  # only this operation
-```
-
 ## RuboCop
 
-The install command enables four cops: the order of the macros, macros declared twice, `puts` or a logger instead of
-`publish_log`, and operations that inherit from dry-operation by mistake.
+The install command enables five cops: the order of the macros, macros declared twice, `puts` or a logger instead of
+`publish_log`, dependencies used by name in a step, and operations that inherit from dry-operation by mistake.
+
+`NextStation/HardcodedDependency` flags `Mailer.new`, `FindUser.call` and `Hanami.app["..."]` inside a step. Fix it by
+[declaring the dependency](operations.md#dependencies). Only when the class is a value object, such as `Money`, add it to
+`AllowedClasses`; do not disable the cop.
 
 They check the subclasses of `NextStationOperation` in any namespace, and those of other operations when they declare
 steps. A subclass that only overrides methods is not checked: add its parent, together with the defaults, since the list

@@ -62,7 +62,7 @@ In such cases:
 ### NextStation cops
 
 The gem ships optional cops for the apps that use it (`NextStation/OperationLayout`,
-`NextStation/RedefinedOperationMacro`, `NextStation/PublishLog` and, for Hanami, `NextStation/DryOperationParent`).
+`NextStation/RedefinedOperationMacro`, `NextStation/PublishLog`, `NextStation/HardcodedDependency` and, for Hanami, `NextStation/DryOperationParent`).
 An app enables them in its `.rubocop.yml`:
 
 ```yaml
@@ -99,6 +99,16 @@ NextStation/PublishLog:
   Loggers:          # receivers whose level methods (debug, info, warn, error, fatal) are flagged
     - Rails.logger
     - logger
+
+NextStation/HardcodedDependency:
+  BaseClasses:
+    - NextStation::Operation
+    - ApplicationOperation
+    - NextStationOperation  # in any namespace, as Bookshelf::NextStationOperation
+  AllowedClasses: []        # value objects an operation may build
+  ForbiddenReceivers: []    # constants no method of which may be called, as Stripe
+  ModelDirectories:         # their classes may be built
+    - app/models
 ```
 
 - `OperationClass` decides which classes are operations: by the name of the parent, or by the steps they declare. The

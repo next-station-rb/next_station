@@ -108,11 +108,15 @@ end
 - Prefer the value when the example knows it, and the class when it does not (an `id`). `be_nil.or(be_a(String))`
   accepts nil.
 - For a list: `with(all(match(id: Integer, email: String)))`, plus its size, since `all` passes with an empty list.
+- When `match` fails because of extra fields, such as `created_at`, the operation is returning them. Do not switch to
+  `include` only to pass. If clients should not get them, leave them out in the step: see
+  [Operations that share a result](results.md#operations-that-share-a-result). If they should, add them to the `match`.
+- Make a fake repo return the same columns as the real one, `created_at` included. Otherwise the spec cannot see them leave.
 - `match` compares hashes. With a schema the value is a struct, so use `include`.
 - With a fake repo, the types of its fields are those the example wrote. To prove the ones of the database, run the
   example against it, with `:db` and no `deps:`.
 
-Declare a [`result_schema`](operations.md#result-shape) when the value leaves in a response or other operations use it. A
+Declare a [`result_schema`](results.md#result-shape) when the value leaves in a response or other operations use it. A
 simple internal operation does not need one.
 
 ## Spec of the contract
@@ -129,10 +133,11 @@ example for each of these that it has:
 | `optional(:nickname)` | succeeds without the key |
 | `maybe` | succeeds with `nil` |
 | `rule(:email)` | one that breaks it, with everything else valid |
-| `base.failure("...")` in a rule | the same, checked with `with_details(nil => ["..."])`: its key is nil |
+| `base.failure(:at_least_one)` in a rule | the same, checked with `with_details(nil => ["..."])`: its key is nil |
 
 Change one param at a time from valid `params`, and check the key in `with_details`, not only the `:validation` type:
-otherwise the example also passes when another param fails.
+otherwise the example also passes when another param fails. The example of a `rule` also proves that its message exists in
+`en`: without it the call raises `Dry::Validation::MissingMessageError`.
 
 For this contract:
 
@@ -145,7 +150,7 @@ validate_with do
   end
 
   rule(:email) do
-    key.failure("must be a company address") unless value.end_with?("@example.com")
+    key.failure(:company_address) unless value.end_with?("@example.com")
   end
 end
 ```

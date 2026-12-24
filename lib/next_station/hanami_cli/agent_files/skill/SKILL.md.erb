@@ -55,10 +55,13 @@ styles in one class.
 
 | Task | Read |
 |---|---|
-| Install, generators, slices, actions, i18n, RuboCop | [references/hanami.md](references/hanami.md) |
-| Validation, errors, flow control, nesting, transactions, results, logging | [references/operations.md](references/operations.md) |
+| Install, generators, slices, actions, RuboCop | [references/hanami.md](references/hanami.md) |
+| Write or change steps: errors, `rescue_from`, flow control, nesting, transactions, logging | [references/operations.md](references/operations.md) |
+| Add or change a param, a `rule` or its messages; share a contract | [references/contracts.md](references/contracts.md) |
+| Declare a `result_schema`, find or write a type, several operations on one record, lists | [references/results.md](references/results.md) |
 | Specs for operations, contracts and actions | [references/testing.md](references/testing.md) |
 | Relations, repos and repo specs | [references/database.md](references/database.md) |
+| Translate messages, add a language, the locale of a request | [references/translations.md](references/translations.md) |
 
 ## More help: the gem's README
 
@@ -86,6 +89,7 @@ app/
   errors/common_errors.rb                   only errors used by several operations
   actions/users/create.rb                   calls the operation, renders its result
   relations/users.rb, repos/user_repo.rb    queries
+lib/bookshelf/types.rb                      Bookshelf::Types, the app's own types
 slices/admin/
   next_station_operation.rb                 Admin::NextStationOperation, the parent in the slice
   operations/bans/ban_user.rb               Admin::Operations::Bans::BanUser
@@ -114,7 +118,8 @@ when several operations share it. The same goes for errors: `errors do ... end` 
      --steps=persist --transaction
    ```
 
-4. Fill in the contract, the errors and the steps.
+4. Fill in the contract, the errors and the steps. For several operations on the same record, see
+   [Operations that share a result](references/results.md#operations-that-share-a-result).
 5. Complete the spec: the success path with the fields and types of its value, every declared error, and the contract. The
    contract needs an example for each required param, predicate, optional param and `rule`; the generated spec only covers
    the required ones. See [Spec of the result](references/testing.md#spec-of-the-result) and
@@ -220,7 +225,7 @@ database too and declare its exception with `rescue_from` (see [references/opera
 11. Keep this class order: `plugin`, `depends` (and `Deps`), `validate_with`, `errors`, `rescue_from`, `process`,
     `after_commit`, `result_at` / `result_schema`.
 12. Declare each dependency once: either `Deps` (container components) or `depends` (plain objects), never the same
-    name in both.
+    name in both. Never build or look one up inside a step, as `Mailer.new` or `Hanami.app["..."]`.
 13. Changing a contract changes its spec: every required param, predicate, optional param and `rule` has an example that
     checks its key in the `details`.
 14. Do not create or edit migrations unless you were asked to change the schema. Report the columns that are missing.
@@ -229,4 +234,11 @@ database too and declare its exception with `rescue_from` (see [references/opera
 16. Take the components of a slice from the slice, `Admin::Slice["repos.ban_repo"]`, not from `Hanami.app`.
 17. Check the value of a success in its spec, `be_successful_operation.with(...)`: without `with`, a missing field or a wrong
     type passes, even with a `result_schema`.
-18. Never run the specs with `HANAMI_ENV=development`: they empty the database of that env.
+18. Do not turn `NextStation.config.i18n` on in Hanami: the files in `config/i18n` already work without it. To add a language,
+    follow [Add a language](references/translations.md#add-a-language).
+19. In a contract, name the params a `rule` compares, `rule(:from, :to)`: without keys it also runs with invalid params and can
+    raise. With an optional param, check `key?` first.
+20. In a `rule`, fail with a symbol, `key.failure(:company_address)`, never with the text, which cannot be translated. Add the
+    symbol to `config/i18n` in every language of the app, `en` always. See
+    [Symbols in a rule](references/translations.md#symbols-in-a-rule).
+21. Never run the specs with `HANAMI_ENV=development`: they empty the database of that env.

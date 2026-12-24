@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.3.0
+
+- New cop `NextStation/HardcodedDependency`, **on by default**: it flags the objects, nested operations and container components
+  an operation uses by name in its methods (`Mailer.new`, `FindUser.call`, `Hanami.app["..."]`) instead of declaring them with
+  `depends` or `Deps`. It may report new offenses in an app that uses the plugin: `AllowedClasses` accepts value objects, and
+  `Enabled: false` turns it off.
+- The skill has a reference for contracts and another for results, out of the one for operations, so an agent loads only what
+  its task needs.
+- The skill has a reference for translations. It and the README tell how to add a language to an app, where the message of a
+  symbol in a `rule` is looked up (`key.failure(:odd_id)`, `base.failure(:at_least_one)`), and why it must exist in `en`
+  too.
+- The skill tells how to read the params in a `rule` (`value`, `values`, `key?`), and that one without keys also runs with
+  invalid params, how several operations share a result and errors, and what to do when `match` finds extra fields in a list.
+- The examples of a `rule` in the skill fail with a symbol and its translations instead of a text, which every locale got in
+  English.
+- The skill tells to leave `config.i18n` off in Hanami, and how to take the locale of a request from its headers.
+- The skill and the README list the usual types of `NextStation::Types` (`Bool`, `Time`, `Date`...), and the skill tells how
+  to see the ones the gem adds and where to write the types of the app.
+
 ## 1.2.0
 
 - In development and test, an operation logs a warning with the names of the params its contract dropped, since a field

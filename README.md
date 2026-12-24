@@ -335,6 +335,8 @@ end
 
 - When the params are invalid, the operation stops with a `Failure` of type `:validation`, whose `details` hold
   dry-validation's errors, in the locale of the call (`{ email: ["must be filled"] }`).
+- A `rule` with keys runs only when those params are valid, but one without keys always runs: `values[:from] > values[:to]`
+  in it raises when a param is missing. Name them, `rule(:from, :to)`, and check `key?` for an optional one.
 - The errors a `rule` adds with `base.failure` belong to no param, so their key is `nil`, `""` in JSON. Use `key.failure`, or
   `key(:to).failure` in a rule of several params, to point to one.
 - When they are valid, `state.params` is replaced by the coerced and filtered values.
@@ -403,7 +405,15 @@ result = CreateUser.new.call({ email: "taken@example.com" }, { locale: :es })
 result.error.message # => "El correo taken@example.com ya existe"
 ```
 
-NextStation ships the validation messages in English and Spanish.
+NextStation ships the validation messages in English and Spanish, in
+[`lib/next_station/config/errors.yml`](lib/next_station/config/errors.yml). To add a language, copy a whole block of that
+file to your locale files and translate it: when one message of a call is missing, all its `details` come in the next locale
+of the [fallbacks](#fallbacks).
+
+A symbol in a `rule` is looked up in the same place: `key.failure(:odd_id)` in `next_station_validations.errors.odd_id` (or
+`errors.rules.<param>.odd_id`), and `base.failure(:at_least_one)` in `errors.rules.at_least_one`. Define these keys in `en`
+too, even if the app does not use it: dry-validation builds each message in `en` first, and raises
+`Dry::Validation::MissingMessageError` without it.
 
 ### Fallbacks
 
@@ -461,8 +471,9 @@ NextStation fills the templates itself, so a missing key still raises `NextStati
 fallbacks (`config.i18n.fallbacks`) are not used: the rules above decide which locale comes next. Outside Rails,
 enable it before defining operations, and preferably before I18n loads its files.
 
-With Hanami, leave `config.i18n` off: each slice's own i18n component plays this role for error messages (see
-[Slices](#slices)).
+With Hanami, leave `config.i18n` off: each slice's `config/i18n` files play this role, for error and validation messages (see
+[Slices](#slices)). Turned on, it would look for the validation messages in the global `I18n.load_path`, where Hanami puts
+none of them.
 
 ## Transactions and after_commit
 
@@ -804,7 +815,10 @@ If the key is missing when the steps end, the operation raises `NextStation::Mis
 ### `result_schema`
 
 `result_schema` declares the shape of the value with dry-struct, as a block or a `Dry::Struct` class (not both:
-that raises `NextStation::DoubleResultSchemaError`). All dry-types are available as `NextStation::Types`.
+that raises `NextStation::DoubleResultSchemaError`). All dry-types are available as `NextStation::Types`:
+`String`, `Integer`, `Float`, `Decimal`, `Bool`, `Date`, `Time`, `DateTime`, `Symbol`, `Hash`, `Array.of(type)`..., in their
+strict form, which checks the value and does not convert it. The gem adds its own, such as `Email`; they are
+in `lib/next_station/types.rb`. Use `.optional` for a value that may be `nil` and `attribute?` for a key that may be missing.
 
 ```ruby
 class CreateUser < NextStation::Operation
@@ -1343,6 +1357,33 @@ Rails.logger.info("User #{state[:user].id} persisted")
 publish_log(state, :info, "User #{state[:user].id} persisted")
 ```
 
+`NextStation/HardcodedDependency` flags what an operation uses by name inside its methods, where a spec cannot replace it:
+
+```ruby
+def welcome(state)
+  Mailer.new.welcome(state[:user])             # flagged, and so is Users::FindUser.call(...)
+  Hanami.app["mailers.welcome"].deliver        # flagged: use Deps
+  dependency(:mailer).welcome(state[:user])    # declared with depends mailer: -> { Mailer.new }
+  state
+end
+```
+
+It goes by the names, so it flags `new` and `call` on any constant except Ruby's own classes, errors, constants defined in the
+operation, anything under `Results`, `Structs` or `Types`, and the models in `app/models`. Other class methods, such as
+`User.find`, are accepted. Adjust it to your app:
+
+```yaml
+NextStation/HardcodedDependency:
+  AllowedClasses:       # value objects; also Money::Bank and Billing::Money
+    - Money
+  ForbiddenReceivers:   # flags any method, as Stripe::Charge.create
+    - Stripe
+  ModelDirectories:     # relative to the .rubocop.yml
+    - app/models
+```
+
+To adopt it little by little, `rubocop --auto-gen-config` lists the files that have offenses in `.rubocop_todo.yml`.
+
 The plugin also sets `AllowedMethods: [message]` for `Style/FormatStringToken`, which would flag the `%{key}` of the
 messages in `errors`. If your app sets `AllowedMethods` for that cop, include `message` in your list.
 
@@ -1398,6 +1439,13 @@ NextStation/PublishLog:
     - Rails.logger
     - logger
     - AppLogger
+
+NextStation/HardcodedDependency:
+  BaseClasses:
+    - NextStation::Operation
+    - ApplicationOperation
+    - NextStationOperation
+    - Billing::BaseOperation
 ```
 
 The groups, macros and flagged calls are in [config/rubocop.yml](config/rubocop.yml).
