@@ -815,7 +815,10 @@ If the key is missing when the steps end, the operation raises `NextStation::Mis
 ### `result_schema`
 
 `result_schema` declares the shape of the value with dry-struct, as a block or a `Dry::Struct` class (not both:
-that raises `NextStation::DoubleResultSchemaError`). All dry-types are available as `NextStation::Types`.
+that raises `NextStation::DoubleResultSchemaError`). All dry-types are available as `NextStation::Types`:
+`String`, `Integer`, `Float`, `Decimal`, `Bool`, `Date`, `Time`, `DateTime`, `Symbol`, `Hash`, `Array.of(type)`..., in their
+strict form, which checks the value and does not convert it. It adds `StrippedString` and `Email`, which clean the text
+first. Use `.optional` for a value that may be `nil` and `attribute?` for a key that may be missing.
 
 ```ruby
 class CreateUser < NextStation::Operation

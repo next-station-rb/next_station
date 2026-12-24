@@ -8,6 +8,8 @@
 - The skill tells how to read the params in a `rule` (`value`, `values`, `key?`), and that one without keys also runs with
   invalid params, how several operations share a result and errors, and what to do when `match` finds extra fields in a list.
 - The skill tells to leave `config.i18n` off in Hanami, and how to take the locale of a request from its headers.
+- The skill and the README list the types of `NextStation::Types` (`Bool`, `Time`, `Date`...), and the skill tells where to
+  write the types of the app.
 
 ## 1.2.0
 

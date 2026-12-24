@@ -57,6 +57,7 @@ styles in one class.
 |---|---|
 | Install, generators, slices, actions, RuboCop | [references/hanami.md](references/hanami.md) |
 | Validation, errors, flow control, nesting, transactions, results, logging | [references/operations.md](references/operations.md) |
+| Types for a `result_schema` or a contract (`Bool`, `Time`...), and your own | [Types](references/operations.md#types) |
 | Specs for operations, contracts and actions | [references/testing.md](references/testing.md) |
 | Relations, repos and repo specs | [references/database.md](references/database.md) |
 | Translate messages, add a language, the locale of a request | [references/translations.md](references/translations.md) |
@@ -87,6 +88,7 @@ app/
   errors/common_errors.rb                   only errors used by several operations
   actions/users/create.rb                   calls the operation, renders its result
   relations/users.rb, repos/user_repo.rb    queries
+lib/bookshelf/types.rb                      Bookshelf::Types, the app's own types
 slices/admin/
   next_station_operation.rb                 Admin::NextStationOperation, the parent in the slice
   operations/bans/ban_user.rb               Admin::Operations::Bans::BanUser

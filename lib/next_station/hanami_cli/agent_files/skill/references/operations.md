@@ -12,6 +12,7 @@
 - [Nested operations](#nested-operations)
 - [Transactions and after_commit](#transactions-and-after_commit)
 - [Result shape](#result-shape)
+- [Types](#types)
 - [Operations that share a result](#operations-that-share-a-result)
 - [Logging](#logging)
 
@@ -256,10 +257,74 @@ result_schema do
 end
 ```
 
+The types it can use, and how to write your own, are in [Types](#types).
+
 The schema is checked when `value` is read, not when the operation ends, so a wrong type raises
 `NextStation::ResultShapeError` in the caller. [Read it in the spec](testing.md#spec-of-the-result).
 
 Return plain data (a Hash) rather than a repo struct when an action renders it as JSON.
+
+## Types
+
+`NextStation::Types` holds **all the types of dry-types**, plus two of its own. There is no need to look for them in the
+gem's source:
+
+| Value | Type |
+|---|---|
+| Text, a uuid | `NextStation::Types::String` |
+| Numbers | `NextStation::Types::Integer`, `Float`, `Decimal` (a `BigDecimal`) |
+| `true` or `false` | `NextStation::Types::Bool` (not `Boolean`) |
+| Dates | `NextStation::Types::Date`, `Time` (what ROM returns for a timestamp), `DateTime` |
+| Others | `NextStation::Types::Symbol`, `Hash`, `Any` |
+| A list | `NextStation::Types::Array.of(NextStation::Types::String)` |
+| One of a few values | `NextStation::Types::String.enum("open", "done")` |
+| Text without the spaces around it | `NextStation::Types::StrippedString` |
+| An email, stripped and in lower case | `NextStation::Types::Email` |
+
+```ruby
+result_schema do
+  attribute :done, NextStation::Types::Bool
+  attribute :created_at, NextStation::Types::Time
+  attribute :due_on, NextStation::Types::Date.optional # the key is there, its value may be nil
+  attribute? :notes, NextStation::Types::String        # the key may be missing
+end
+```
+
+They are strict: they check the value and do not convert it, so `"true"` is not a `Bool` nor a `DateTime` a `Time`. In a
+contract use the symbols instead, `filled(:bool)`, `filled(:time)`, which do convert what the client sends.
+
+To list them all, or to see what one accepts:
+
+```bash
+bundle exec ruby -e 'require "next_station"; puts NextStation::Types.constants.sort'
+bundle exec ruby -e 'require "next_station"; p NextStation::Types::Bool["true"]' # raises when it does not
+```
+
+**Types of the app.** Hanami creates `lib/bookshelf/types.rb` for them. Look there before writing one, and add there those
+that several classes use, never to `NextStation::Types`:
+
+```ruby
+# lib/bookshelf/types.rb
+# frozen_string_literal: true
+
+require "dry/types"
+
+module Bookshelf
+  Types = Dry.Types(default: :strict)
+
+  module Types
+    Status = String.enum("open", "done")
+    Slug = String.constructor { |value| value.strip.downcase }.constrained(format: /\A[a-z0-9-]+\z/)
+  end
+end
+```
+
+They work in a schema and in a contract, also from a slice:
+
+```ruby
+attribute :status, Bookshelf::Types::Status       # in result_schema
+required(:slug).filled(Bookshelf::Types::Slug)    # in validate_with
+```
 
 ## Operations that share a result
 
