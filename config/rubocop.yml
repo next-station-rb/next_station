@@ -94,6 +94,24 @@ NextStation/PublishLog:
     - Rails.logger
     - logger
 
+NextStation/HardcodedDependency:
+  Description: 'Declare the dependencies of an operation with depends or Deps instead of using them by name in a step.'
+  Enabled: true
+  VersionAdded: '1.3'
+  BaseClasses:
+    - NextStation::Operation
+    - ApplicationOperation
+    - NextStationOperation
+  # Value objects an operation may build or call. Ruby's classes, errors, and anything under Results, Structs or
+  # Types are always allowed. A name covers its namespace too: Money is also Money::Bank and Billing::Money.
+  AllowedClasses: []
+  # Constants no method of which may be called, as Stripe for Stripe::Charge.create. By default only new and call are
+  # flagged, on any constant.
+  ForbiddenReceivers: []
+  # The classes in these directories are models, which an operation may build. Relative to the .rubocop.yml.
+  ModelDirectories:
+    - app/models
+
 NextStation/DryOperationParent:
   Description: 'Operations inherit from the NextStation base class, not from the dry-operation one Hanami generates.'
   # Enabled by `hanami next_station install`: outside Hanami, an `Operation` class may be anything.

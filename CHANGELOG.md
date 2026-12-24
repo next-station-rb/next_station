@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- New cop `NextStation/HardcodedDependency`, **on by default**: it flags the objects, nested operations and container components
+  an operation uses by name in its methods (`Mailer.new`, `FindUser.call`, `Hanami.app["..."]`) instead of declaring them with
+  `depends` or `Deps`. It may report new offenses in an app that uses the plugin: `AllowedClasses` accepts value objects, and
+  `Enabled: false` turns it off.
 - The skill has a reference for contracts and another for results, out of the one for operations, so an agent loads only what
   its task needs.
 - The skill has a reference for translations. It and the README tell how to add a language to an app, where the message of a

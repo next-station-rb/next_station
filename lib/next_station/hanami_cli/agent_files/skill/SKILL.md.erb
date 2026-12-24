@@ -225,7 +225,7 @@ database too and declare its exception with `rescue_from` (see [references/opera
 11. Keep this class order: `plugin`, `depends` (and `Deps`), `validate_with`, `errors`, `rescue_from`, `process`,
     `after_commit`, `result_at` / `result_schema`.
 12. Declare each dependency once: either `Deps` (container components) or `depends` (plain objects), never the same
-    name in both.
+    name in both. Never build or look one up inside a step, as `Mailer.new` or `Hanami.app["..."]`.
 13. Changing a contract changes its spec: every required param, predicate, optional param and `rule` has an example that
     checks its key in the `details`.
 14. Do not create or edit migrations unless you were asked to change the schema. Report the columns that are missing.

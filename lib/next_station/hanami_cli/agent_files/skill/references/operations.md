@@ -127,6 +127,9 @@ include Deps["repos.user_repo", "mailers.welcome"] # components of the container
 depends clock: -> { Time }                         # plain objects, read with dependency(:clock)
 ```
 
+Do not use them by name in a step (`Mailer.new`, `FindUser.call(...)`, `Hanami.app["repos.user_repo"]`): a spec could not
+replace them. Value objects are fine.
+
 `deps:` overrides both: `CreateUser.new(deps: { user_repo: fake, clock: fake_clock })`.
 
 ## Nested operations

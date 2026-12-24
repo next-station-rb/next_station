@@ -138,8 +138,12 @@ end
 
 ## RuboCop
 
-The install command enables four cops: the order of the macros, macros declared twice, `puts` or a logger instead of
-`publish_log`, and operations that inherit from dry-operation by mistake.
+The install command enables five cops: the order of the macros, macros declared twice, `puts` or a logger instead of
+`publish_log`, dependencies used by name in a step, and operations that inherit from dry-operation by mistake.
+
+`NextStation/HardcodedDependency` flags `Mailer.new`, `FindUser.call` and `Hanami.app["..."]` inside a step. Fix it by
+[declaring the dependency](operations.md#dependencies). Only when the class is a value object, such as `Money`, add it to
+`AllowedClasses`; do not disable the cop.
 
 They check the subclasses of `NextStationOperation` in any namespace, and those of other operations when they declare
 steps. A subclass that only overrides methods is not checked: add its parent, together with the defaults, since the list
