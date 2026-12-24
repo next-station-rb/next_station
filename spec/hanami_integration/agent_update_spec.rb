@@ -10,15 +10,17 @@ RSpec.describe NextStation::HanamiCLI::AgentUpdate do
   let(:err) { StringIO.new }
   let(:skill) { '.agents/skills/next-station' }
   let(:skill_file) { "#{skill}/SKILL.md" }
+  let(:copy) { '.claude/skills/next-station' }
+  let(:copy_file) { "#{copy}/SKILL.md" }
   let(:sub_agent) { '.agents/agents/next-station.md' }
   let(:manifest_file) { NextStation::HanamiCLI::AgentManifest::PATH }
   let(:manifest) { JSON.parse(read(manifest_file)) }
-  let(:current) { NextStation::HanamiCLI::AgentFiles.groups([]) }
+  let(:current) { NextStation::HanamiCLI::AgentFiles.groups(['claude']) }
 
   # What an older gem left: other texts, and a reference that no longer exists.
   before do
     install('0.9.0', skill => { skill_file => "old\n", "#{skill}/references/gone.md" => "gone\n" },
-                     sub_agent => { sub_agent => "old\n" })
+                     copy => { copy_file => "old\n" })
   end
 
   after { FileUtils.remove_entry(root) }
@@ -48,8 +50,8 @@ RSpec.describe NextStation::HanamiCLI::AgentUpdate do
     expect(read(skill_file)).to eq(current[skill][skill_file]).and include('1.2.0')
     expect(exist?("#{skill}/references/testing.md")).to be(true)
     expect(exist?("#{skill}/references/gone.md")).to be(false)
-    expect(read(sub_agent)).to eq(current[sub_agent][sub_agent])
-    expect(err.string).to eq("NextStation updated #{skill} to 1.2.0\nNextStation updated #{sub_agent} to 1.2.0\n")
+    expect(read(copy_file)).to eq(current[copy][copy_file])
+    expect(err.string).to eq("NextStation updated #{skill} to 1.2.0\nNextStation updated #{copy} to 1.2.0\n")
 
     expect { update }.not_to(change { [err.string, read(manifest_file)] })
   end
@@ -60,7 +62,7 @@ RSpec.describe NextStation::HanamiCLI::AgentUpdate do
 
     expect(read(skill_file)).to eq("mine\n")
     expect(exist?("#{skill}/references/gone.md")).to be(true)
-    expect(read(sub_agent)).to eq(current[sub_agent][sub_agent])
+    expect(read(copy_file)).to eq(current[copy][copy_file])
     expect(err.string.scan('--update-agents').size).to eq(1)
   end
 
@@ -86,7 +88,36 @@ RSpec.describe NextStation::HanamiCLI::AgentUpdate do
     update
 
     expect(exist?(skill)).to be(false)
-    expect(manifest['groups'].keys).to eq([sub_agent])
+    expect(manifest['groups'].keys).to eq([copy])
+  end
+
+  context 'with the sub agent of an older version' do
+    before { install('0.9.0', skill => { skill_file => "old\n" }, sub_agent => { sub_agent => "old\n" }) }
+
+    it 'deletes it, once' do
+      2.times { update }
+
+      expect(exist?(sub_agent)).to be(false)
+      expect(manifest['groups'].keys).not_to include(sub_agent)
+      expect(err.string.scan("no longer has #{sub_agent}, so it was deleted").size).to eq(1)
+    end
+
+    it 'keeps it when the app edited it, and says so once' do
+      write(sub_agent, "mine\n")
+      2.times { update }
+
+      expect(read(sub_agent)).to eq("mine\n")
+      expect(manifest['groups'].keys).not_to include(sub_agent)
+      expect(err.string.scan('it is yours now').size).to eq(1)
+    end
+
+    it 'says nothing when the app had deleted it' do
+      File.delete(File.join(root, sub_agent))
+      update
+
+      expect(err.string).not_to include(sub_agent)
+      expect(manifest['groups'].keys).not_to include(sub_agent)
+    end
   end
 
   it 'changes nothing with an older gem, with auto_update off, or without a manifest' do

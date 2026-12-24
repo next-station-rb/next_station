@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- The sub agent for coding agents is gone: `hanami next_station install` writes only the skill and the note in `AGENTS.md`.
+  The first `hanami` command run in development after updating deletes the sub agents an older version wrote, and keeps
+  the ones the app edited. `--agents` still takes the same names, but only `claude` writes something, its copy of the skill.
+
 ## 1.3.0
 
 - New cop `NextStation/HardcodedDependency`, **on by default**: it flags the objects, nested operations and container components

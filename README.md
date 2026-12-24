@@ -1190,7 +1190,7 @@ It requires NextStation in `config/app.rb`, writes `app/next_station_operation.r
 the parent of the app's operations; Hanami's `app/operation.rb` is left to dry-operation), includes
 `NextStation::Action` in `app/action.rb` below `Dry::Monads[:result]`, and enables the [RuboCop](#rubocop) cops in
 `.rubocop.yml`. With RSpec (a `spec/spec_helper.rb`), it writes `spec/support/next_station.rb`, which requires the
-[RSpec helpers](#testing-with-rspec) and which hanami-rspec's helper loads. It also writes a skill, a sub agent and a
+[RSpec helpers](#testing-with-rspec) and which hanami-rspec's helper loads. It also writes a skill and a
 note in `AGENTS.md` for [coding agents](#coding-agents). Running it again changes nothing;
 `--skip-action`, `--skip-rubocop`, `--skip-rspec` and `--skip-agents` leave those files alone, and
 `--slice=admin` writes only `slices/admin/next_station_operation.rb` (`Admin::NextStationOperation`, under the app's).
@@ -1214,33 +1214,24 @@ the [Rails generator](#generators); `--parent` picks another parent class, `--sk
 - a **skill**, `.agents/skills/next-station/`, with the file structure, the generators, the rules of an operation and
   examples of contracts, errors, actions, repos and specs. OpenCode, Codex, Cursor, Gemini CLI and GitHub Copilot read
   that directory;
-- a **sub agent**, `.agents/agents/next-station.md`, that builds, tests and reviews operations with the skill;
 - a **note** in `AGENTS.md`, which agents always read, that tells the operations of NextStation from the ones of
   dry-operation, and reminds to update them when a column is added. `CLAUDE.md` and `GEMINI.md` get it too when the app
   has them, unless they import `@AGENTS.md`. It goes between `next_station` comments, and the rest of the file is left
   as it is.
 
-Sub agents have no shared directory that every tool reads yet, and Claude Code reads neither, so the command also writes
-them for the tools the app already uses, or for the ones you name:
+Claude Code does not read `.agents/skills`, so it gets its own copy in `.claude/skills/next-station/` when the app has
+`.claude` or `CLAUDE.md`, or when you ask for it:
 
 ```bash
-bundle exec hanami next_station install --agents=opencode,claude
+bundle exec hanami next_station install --agents=claude
 ```
-
-| `--agents` | Used when the app has | Also writes |
-|---|---|---|
-| `opencode` | `.opencode`, `opencode.json` or `opencode.jsonc` | `.opencode/agents/next-station.md` |
-| `claude` | `.claude` or `CLAUDE.md` | `.claude/agents/next-station.md`, `.claude/skills/next-station/` |
-| `cursor` | `.cursor` | `.cursor/agents/next-station.md` |
-| `gemini` | `.gemini` or `GEMINI.md` | `.gemini/agents/next-station.md` |
-| `codex` | `.codex` | `.codex/agents/next-station.toml` |
 
 Commit them with the app. Running the command again keeps the files that exist; `--update-agents` overwrites them, and
 `--skip-agents` writes none.
 
 They follow the gem: after a `bundle update next_station`, the next `hanami` command you run writes the new version of
-the skill and the sub agents, and says so. It happens in development only, never in CI or with another `HANAMI_ENV`
-(or an `--env` option), and it leaves alone what you edited or deleted: for an edited skill or sub agent it prints a
+the skill, and says so. It happens in development only, never in CI or with another `HANAMI_ENV`
+(or an `--env` option), and it leaves alone what you edited or deleted: for an edited skill it prints a
 notice, once per version. The version and the checksums that tell the edits are in `.agents/next-station.json`; commit
 it too, and set its `auto_update` to `false` to turn this off.
 
