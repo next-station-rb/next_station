@@ -95,7 +95,7 @@ end
 ```
 
 A symbol, `key.failure(:odd_id)`, is looked up in the translations: see
-[Messages of the contract](hanami.md#messages-of-the-contract).
+[Symbols in a rule](translations.md#symbols-in-a-rule).
 
 Params the contract does not declare are dropped, with a warning in the log in development and test. When one is dropped
 on purpose, silence it with `config.ignored_dropped_params += [:tracking_id]` in `NextStation.configure`; do not add it to
