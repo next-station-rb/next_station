@@ -8,6 +8,7 @@ require_relative 'testing/log_capture'
 require_relative 'testing/helpers'
 require_relative 'testing/describe'
 require_relative 'testing/matchers'
+require_relative 'testing/missing_messages'
 
 # Matchers and helpers for testing operations with RSpec. Opt in from spec/spec_helper.rb (or rails_helper.rb):
 #

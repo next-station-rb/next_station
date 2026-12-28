@@ -25,6 +25,9 @@ module NextStation
     # Where `hanami next_station install` requires the RSpec helpers: hanami-rspec's spec_helper loads spec/support.
     RSPEC_SUPPORT_FILE = 'spec/support/next_station.rb'
 
+    # The cops `hanami next_station install` enables, which the plugin leaves off.
+    HANAMI_COPS = %w[NextStation/DryOperationParent NextStation/OperationBaseClass].freeze
+
     # Declares the examples of a command's help: dry-cli 2 (Hanami 3.1) takes them one by one with a description,
     # and warns about the Array that dry-cli 1 (Hanami 3.0) takes.
     module Examples
@@ -211,17 +214,17 @@ module NextStation
         status, updated = Generators.enable_cops(content)
         return skipped(path, Generators::INLINE_PLUGINS_HINT) if status == :inline
 
-        updated = enable_dry_operation_cop(updated)
+        updated = HANAMI_COPS.reduce(updated) { |result, cop| enable_cop(result, cop) }
         return skipped(path, 'already enables the NextStation cops') if updated == content
 
         fs.write(path, updated)
       end
 
-      # Off by default, because it only makes sense in a Hanami app. An app that configures it keeps its choice.
-      def enable_dry_operation_cop(content)
-        return content if content.include?('NextStation/DryOperationParent')
+      # Off by default, because they only make sense in a Hanami app. An app that configures one keeps its choice.
+      def enable_cop(content, cop)
+        return content if content.include?(cop)
 
-        "#{content.chomp}\n\nNextStation/DryOperationParent:\n  Enabled: true\n"
+        "#{content.chomp}\n\n#{cop}:\n  Enabled: true\n"
       end
 
       def require_rspec_helpers

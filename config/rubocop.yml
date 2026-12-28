@@ -121,6 +121,49 @@ NextStation/DryOperationParent:
     - '**/app/**/*.rb'
     - '**/slices/**/*.rb'
 
+NextStation/ReservedStepName:
+  Description: 'Step names that are methods of NextStation::Operation.'
+  Enabled: true
+  VersionAdded: '1.5'
+  BaseClasses:
+    - NextStation::Operation
+    - ApplicationOperation
+    - NextStationOperation
+
+NextStation/NoCallMethod:
+  Description: 'Operations declare their steps in `process` instead of overriding `call`.'
+  Enabled: true
+  VersionAdded: '1.5'
+  BaseClasses:
+    - NextStation::Operation
+    - ApplicationOperation
+    - NextStationOperation
+
+NextStation/UndefinedStep:
+  Description: 'Steps without a method, and private methods that look like steps no one runs.'
+  Enabled: true
+  VersionAdded: '1.5'
+  BaseClasses:
+    - NextStation::Operation
+    - ApplicationOperation
+    - NextStationOperation
+  # Steps the base class defines, which RuboCop cannot see from the file of the operation.
+  AllowedSteps: []
+
+NextStation/OperationBaseClass:
+  Description: 'Operations in app/operations and slices inherit from the base operation of the app.'
+  # Enabled by `hanami next_station install`: elsewhere, an `operations` directory may hold anything.
+  Enabled: false
+  VersionAdded: '1.5'
+  SafeAutoCorrect: false
+  # Parents accepted, besides the subclasses of another operation that does not end in `Operation`.
+  AllowedBaseClasses:
+    - NextStationOperation
+    - ApplicationOperation
+  Include:
+    - '**/app/operations/**/*.rb'
+    - '**/slices/*/operations/**/*.rb'
+
 # Not a NextStation cop: the messages of `errors` take `%{key}`, which this one flags by default. The rest of the app
 # keeps the rule.
 Style/FormatStringToken:

@@ -138,8 +138,10 @@ end
 
 ## RuboCop
 
-The install command enables five cops: the order of the macros, macros declared twice, `puts` or a logger instead of
-`publish_log`, dependencies used by name in a step, and operations that inherit from dry-operation by mistake.
+The install command enables the cops: the order of the macros, macros declared twice, `puts` or a logger instead of
+`publish_log`, dependencies used by name in a step, step names taken by NextStation (`call`, `validation`...), `def call`,
+steps without a method, and operations that do not inherit from `NextStationOperation`.
+`NextStation/UndefinedStep` cannot see the steps of the base class: list them in its `AllowedSteps`.
 
 `NextStation/HardcodedDependency` flags `Mailer.new`, `FindUser.call` and `Hanami.app["..."]` inside a step. Fix it by
 [declaring the dependency](operations.md#dependencies). Only when the class is a value object, such as `Money`, add it to
@@ -158,9 +160,11 @@ NextStation/PublishLog:
     - Bookshelf::Operations::Users::CreateUser
 ```
 
-In an app that uses dry-operation on purpose, turn its cop off:
+In an app that uses dry-operation on purpose, turn these off:
 
 ```yaml
 NextStation/DryOperationParent:
+  Enabled: false
+NextStation/OperationBaseClass:
   Enabled: false
 ```

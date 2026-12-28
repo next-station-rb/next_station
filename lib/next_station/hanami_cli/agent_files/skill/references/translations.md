@@ -44,6 +44,23 @@ For `pt`, for example:
 3. Make the specs fail when a translation is missing, in `spec/support/next_station.rb`:
    `NextStation.configure { |config| config.missing_translation = :raise }`.
 
+## A spec that finds missing messages
+
+Write it once, in `spec/error_messages_spec.rb`, with the locales of the app. It fails for every `error!` type that is not
+declared or has no text:
+
+```ruby
+require "spec_helper"
+
+RSpec.describe "Error messages" do
+  before(:all) { Hanami.app.boot }
+
+  it "has a text for every error" do
+    expect(NextStation::Testing::MissingMessages.call(locales: %i[en es])).to be_empty
+  end
+end
+```
+
 ## Symbols in a rule
 
 A symbol in a `rule` is a key to translate, while a string is used as it is, in every locale: use symbols. The place depends on who fails:

@@ -48,6 +48,26 @@ module RuboCop
           name == :step && node.send_type? && node.receiver.nil? && node.first_argument&.sym_type?
         end
 
+        # The `def` instance methods of the class itself, not of the classes or modules inside it.
+        def instance_methods_of(class_node)
+          class_node.each_descendant(:def).select { |method| directly_in?(method, class_node) }
+        end
+
+        # Every `step` of the class, wherever it is declared: class level, `process`, `branch` or `transaction`.
+        def step_calls(class_node)
+          class_node.each_descendant(:send).select do |call|
+            call.method?(:step) && call.receiver.nil? && call.first_argument && directly_in?(call, class_node)
+          end
+        end
+
+        def directly_in?(node, class_node)
+          node.each_ancestor(:def, :defs, :class, :module, :sclass).first.equal?(class_node)
+        end
+
+        def calls_super?(method_node)
+          method_node.each_descendant(:super, :zsuper).any?
+        end
+
         def base_classes
           @base_classes ||= Array(cop_config['BaseClasses']).map { |name| name.delete_prefix('::') }
         end

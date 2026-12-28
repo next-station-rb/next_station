@@ -62,7 +62,9 @@ In such cases:
 ### NextStation cops
 
 The gem ships optional cops for the apps that use it (`NextStation/OperationLayout`,
-`NextStation/RedefinedOperationMacro`, `NextStation/PublishLog`, `NextStation/HardcodedDependency` and, for Hanami, `NextStation/DryOperationParent`).
+`NextStation/RedefinedOperationMacro`, `NextStation/PublishLog`, `NextStation/HardcodedDependency`,
+`NextStation/ReservedStepName`, `NextStation/NoCallMethod`, `NextStation/UndefinedStep` and, for Hanami,
+`NextStation/DryOperationParent` and `NextStation/OperationBaseClass`).
 An app enables them in its `.rubocop.yml`:
 
 ```yaml

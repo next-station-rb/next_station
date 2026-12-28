@@ -10,6 +10,7 @@ module RuboCop
       # It is disabled by default, since the name alone does not tell what an `Operation` class is outside Hanami.
       # `hanami next_station install` enables it. Turn it off in an app that uses both gems. The base classes
       # themselves (named `Operation`) are not flagged. There is no autocorrection: the steps are written differently.
+      # In `app/operations` and `slices/*/operations`, OperationBaseClass reports these instead, when enabled.
       #
       # @example
       #   # bad
@@ -34,12 +35,18 @@ module RuboCop
           return if node.identifier.short_name == :Operation
 
           name = parent.const_name.delete_prefix('::')
-          return if name == 'NextStation::Operation'
+          return if name == 'NextStation::Operation' || reported_by_operation_base_class?
 
           add_offense(parent, message: format(MSG, parent: name, expected: expected(name)))
         end
 
         private
+
+        # In the operation directories OperationBaseClass says the same, and can correct it.
+        def reported_by_operation_base_class?
+          config.cop_enabled?('NextStation/OperationBaseClass') &&
+            OperationBaseClass::DIRECTORIES.match?(processed_source.file_path)
+        end
 
         def expected(name)
           return 'NextStationOperation' if name == 'Dry::Operation'
