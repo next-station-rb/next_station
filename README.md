@@ -949,6 +949,28 @@ When the code names the class itself (`call_operation(state, Users::CreateUser)`
 `stub_operation(Users::CreateUser)` makes its `.new` return a fake during the example, through rspec-mocks. Injecting
 a fake is preferable: it replaces only the use you inject it into.
 
+### Missing error messages
+
+`NextStation::Testing::MissingMessages` lists the errors with no text: a type given to `error!` that no `errors` block
+declares, and a declared type without a message, inline or in the i18n files, in one of the locales. Load the app first:
+
+```ruby
+# spec/error_messages_spec.rb
+require 'spec_helper'
+
+RSpec.describe 'Error messages' do
+  before(:all) { Hanami.app.boot } # Rails: Rails.application.eager_load!
+
+  it 'has a text for every error' do
+    expect(NextStation::Testing::MissingMessages.call(locales: %i[en es])).to be_empty
+  end
+end
+```
+
+Without `locales:` it asks for the default locale of each operation. It reads the `error!` calls from the source of the
+operation's methods, so a type held in a variable is not seen. `require 'next_station/testing/missing_messages'` loads it
+without RSpec, for a rake task.
+
 ## Rails
 
 NextStation does not depend on Rails. When Rails is loaded before the gem (the usual case with `Bundler.require`), a
@@ -1311,7 +1333,7 @@ Let the operation's contract validate the params: it drops every key it does not
 
 ## RuboCop
 
-The gem ships four optional cops for operations. RuboCop is not a dependency of the gem, and
+The gem ships optional cops for operations. RuboCop is not a dependency of the gem, and
 `require 'next_station'` never loads them. Enable them in `.rubocop.yml` (RuboCop 1.72 or newer):
 
 ```yaml
@@ -1378,16 +1400,52 @@ To adopt it little by little, `rubocop --auto-gen-config` lists the files that h
 The plugin also sets `AllowedMethods: [message]` for `Style/FormatStringToken`, which would flag the `%{key}` of the
 messages in `errors`. If your app sets `AllowedMethods` for that cop, include `message` in your list.
 
+`NextStation/ReservedStepName` flags a `step` named like a method of `NextStation::Operation` (`call`, `error!`,
+`publish_log`, `format`...), with the same names the generators refuse. `step :validation` alone is the built-in step
+and is accepted; it is flagged when the class also defines `def validation` without calling `super`, which replaces it.
+The gem does not check these names when a class loads, so without the cop the mistake shows up only when it runs.
+
+`NextStation/NoCallMethod` flags a `def call` in an operation, unless it wraps the original with `super`.
+
+`NextStation/UndefinedStep` flags a `step :x` without `def x`, and a private method that takes `state` and returns it
+but that nothing runs. It only checks the direct subclasses of a base class, and skips the ones that get methods from
+elsewhere (`plugin`, `include` other than `Deps`, names built at runtime). List the steps your base class defines:
+
+```yaml
+NextStation/UndefinedStep:
+  AllowedSteps:
+    - authorize
+```
+
+`NextStation/OperationBaseClass` flags the classes of `app/operations` and `slices/*/operations` that inherit from
+`Dry::Operation`, from another `Operation` class (`Bookshelf::Operation`, `NextStation::Operation`, `BaseOperation`), or
+from nothing while defining `call` or steps. A subclass of another operation, such as `CreateAdmin < CreateUser`, is
+accepted. `rubocop -A` replaces the parent with the class of `slices/NAME/next_station_operation.rb`,
+`app/next_station_operation.rb` or `app/operations/application_operation.rb`, when only one applies; it does not rewrite
+the steps of dry-operation. It is off by default; `hanami next_station install` enables it:
+
+```yaml
+NextStation/OperationBaseClass:
+  Enabled: true
+  AllowedBaseClasses:   # replaces the default list
+    - NextStationOperation
+    - ApplicationOperation
+    - BaseOperation
+```
+
 `NextStation/DryOperationParent` is for Hanami apps, where dry-operation has a similar name: it flags operations in
 `app/` and `slices/` that inherit from `Dry::Operation` or from the app's own `Operation` (`Bookshelf::Operation`). It is
-off by default; `hanami next_station install` enables it. Turn it off in an app that uses both gems:
+off by default; `hanami next_station install` enables it. In the operation directories, `OperationBaseClass` reports
+these instead. Turn both off in an app that uses both gems:
 
 ```yaml
 NextStation/DryOperationParent:
   Enabled: false
+NextStation/OperationBaseClass:
+  Enabled: false
 ```
 
-The other cops check:
+The cops that look for operations by their parent (all but `DryOperationParent` and `OperationBaseClass`) check:
 
 - the subclasses of `NextStation::Operation`, `ApplicationOperation` and `NextStationOperation`. A base class listed
   without a namespace matches in any, so `Bookshelf::NextStationOperation` and `Admin::NextStationOperation` count;

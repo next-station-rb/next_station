@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- New cops, **on by default**: `NextStation/ReservedStepName` (steps named like a method of `NextStation::Operation`),
+  `NextStation/NoCallMethod` (`def call` in an operation) and `NextStation/UndefinedStep` (a `step` without its method, or
+  a private step no one runs).
+- New cop `NextStation/OperationBaseClass`, off by default and enabled by `hanami next_station install`: the classes of
+  `app/operations` and `slices/*/operations` must inherit from the base operation. `rubocop -A` corrects the parent.
+- `NextStation::Testing::MissingMessages` lists the `error!` types that are not declared or have no message in a locale.
+
 ## 1.4.0
 
 - The sub agent for coding agents is gone: `hanami next_station install` writes only the skill and the note in `AGENTS.md`.

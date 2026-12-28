@@ -211,7 +211,8 @@ RSpec.describe 'NextStation Hanami generators', :slow do
     it 'enables the dry-operation cop, unless the app already configures it' do
       hanami!(%w[next_station install])
       expect(YAML.safe_load(read('.rubocop.yml')))
-        .to include('AllCops' => { 'NewCops' => 'enable' }, 'NextStation/DryOperationParent' => { 'Enabled' => true })
+        .to include('AllCops' => { 'NewCops' => 'enable' }, 'NextStation/DryOperationParent' => { 'Enabled' => true },
+                  'NextStation/OperationBaseClass' => { 'Enabled' => true })
 
       disabled = read('.rubocop.yml').sub('Enabled: true', 'Enabled: false')
       write('.rubocop.yml', disabled)

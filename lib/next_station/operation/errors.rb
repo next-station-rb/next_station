@@ -108,6 +108,15 @@ module NextStation
         interpolate(*found, msg_keys)
       end
 
+      # Whether the locale, or one of its parents, has a message of its own, without falling back to the default.
+      # @param locale [Symbol, String]
+      # @param scopes [Array<String>] See {#resolve_message}.
+      # @param backend [#template, nil]
+      # @return [Boolean]
+      def message?(locale, scopes: [], backend: Localization.default_backend)
+        Localization.candidates(locale).any? { |candidate| template_for(candidate, scopes, backend) }
+      end
+
       private
 
       def template_for(locale, scopes, backend)
