@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.5.0
 
 - New cops, **on by default**: `NextStation/ReservedStepName` (steps named like a method of `NextStation::Operation`),
   `NextStation/NoCallMethod` (`def call` in an operation) and `NextStation/UndefinedStep` (a `step` without its method, or
